@@ -1,0 +1,20 @@
+{
+  "name": "MiniCraft",
+  "short_name": "MiniCraft",
+  "description": "A Web 3D voxel crafting game. Build, mine, and craft in the browser — works offline.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#87ceeb",
+  "theme_color": "#87ceeb",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "192x192 512x512 any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "categories": ["games", "education"]
+}

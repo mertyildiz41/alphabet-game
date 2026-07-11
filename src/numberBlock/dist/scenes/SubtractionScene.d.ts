@@ -1,0 +1,9 @@
+/**
+ * SubtractionScene - "X minus Y equals?"
+ */
+import { MathQuestion, SceneCallback } from '../types.js';
+import { QuestionScene, UnlimitedCallbacks } from './QuestionScene.js';
+export declare class SubtractionScene extends QuestionScene {
+    constructor(container: HTMLElement, onNavigate: SceneCallback, totalQuestions?: number, isUnlimited?: boolean, callbacks?: UnlimitedCallbacks);
+    protected generateQuestion(): MathQuestion;
+}
