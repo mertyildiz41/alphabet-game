@@ -1,1 +1,5 @@
 /node_modules
+/src/numberBlock/node_modules
+/src/numberBlock/dist
+src/numberBlock/package-lock.json
+src/miniCraft/package-lock.json

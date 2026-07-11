@@ -6,10 +6,13 @@ const landingPage = document.getElementById('landing-page');
 const alphabetShooterGameBox = document.getElementById('alphabet-shooter-game');
 const snakeGameBox = document.getElementById('snake-io-game');
 const alphabetArrowGameBox = document.getElementById('alphabet-arrow-game'); // New game box
+const minecraftKidsGameBox = document.getElementById('minecraft-kids-game'); // Minecraft-like game box
+const numberblockGameBox = document.getElementById('numberblock-game'); // NumberBlocks math game
+const minicraftGameBox = document.getElementById('minicraft-game'); // MiniCraft 3D voxel game
 const alphabetGameContainer = document.getElementById('game-container');
 const snakeGameContainer = document.getElementById('snake-game-container');
 const alphabetArrowGameContainer = document.getElementById('alphabet-arrow-game-container'); // New game container
-if (!landingPage || !alphabetShooterGameBox || !snakeGameBox || !alphabetArrowGameBox || !alphabetGameContainer || !snakeGameContainer || !alphabetArrowGameContainer) {
+if (!landingPage || !alphabetShooterGameBox || !snakeGameBox || !alphabetArrowGameBox || !minecraftKidsGameBox || !numberblockGameBox || !minicraftGameBox || !alphabetGameContainer || !snakeGameContainer || !alphabetArrowGameContainer) {
     console.error('Failed to find one or more essential page elements for game selection or initialization.');
     // Depending on the desired behavior, you might throw an error or just log it.
     // For now, we log it and let the script continue, listeners might not attach properly.
@@ -114,6 +117,24 @@ if (alphabetArrowGameBox && landingPage && alphabetArrowGameContainer) {
             snakeGameContainer.classList.add('hidden');
         document.body.style.overflow = 'hidden';
         initializeAlphabetArrowGame();
+    });
+}
+if (minecraftKidsGameBox && landingPage) {
+    minecraftKidsGameBox.addEventListener('click', () => {
+        // Open the minecraft game in a new page
+        window.location.href = 'minecraft-kids-game.html';
+    });
+}
+if (numberblockGameBox && landingPage) {
+    numberblockGameBox.addEventListener('click', () => {
+        // Open the NumberBlocks math game in a new page
+        window.location.href = 'src/numberBlock/index.html';
+    });
+}
+if (minicraftGameBox && landingPage) {
+    minicraftGameBox.addEventListener('click', () => {
+        // Open the MiniCraft 3D voxel game in a new page
+        window.location.href = 'src/miniCraft/dist/client/index.html';
     });
 }
 // Keep service worker logic if it was there

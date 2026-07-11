@@ -1,0 +1,1143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🏗️ BlockCraft Kids - 3D Building Game</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Arial', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            overflow: hidden;
+        }
+
+        #game-container {
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        #game-canvas {
+            flex: 1;
+            display: block;
+            cursor: crosshair;
+            image-rendering: pixelated;
+        }
+
+        #ui-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+        }
+
+        #title-bar {
+            background: rgba(0, 0, 0, 0.7);
+            color: white;
+            padding: 15px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            backdrop-filter: blur(10px);
+            pointer-events: all;
+        }
+
+        #title {
+            font-size: 28px;
+            font-weight: bold;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+        }
+
+        #stats {
+            display: flex;
+            gap: 20px;
+            font-size: 18px;
+        }
+
+        .stat-item {
+            background: rgba(255, 255, 255, 0.2);
+            padding: 8px 15px;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        #hotbar {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 5px;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 10px;
+            border-radius: 10px;
+            pointer-events: all;
+            backdrop-filter: blur(10px);
+        }
+
+        .hotbar-slot {
+            width: 60px;
+            height: 60px;
+            background: rgba(255, 255, 255, 0.1);
+            border: 3px solid rgba(255, 255, 255, 0.3);
+            border-radius: 8px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.2s;
+            position: relative;
+        }
+
+        .hotbar-slot:hover {
+            background: rgba(255, 255, 255, 0.2);
+            transform: translateY(-5px);
+        }
+
+        .hotbar-slot.selected {
+            border-color: #FFD700;
+            background: rgba(255, 215, 0, 0.3);
+            box-shadow: 0 0 20px rgba(255, 215, 0, 0.5);
+        }
+
+        .hotbar-icon {
+            font-size: 32px;
+        }
+
+        .hotbar-count {
+            font-size: 12px;
+            color: white;
+            position: absolute;
+            bottom: 5px;
+            right: 5px;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 2px 5px;
+            border-radius: 3px;
+        }
+
+        #crafting-panel {
+            position: fixed;
+            right: 20px;
+            top: 80px;
+            width: 300px;
+            max-height: calc(100vh - 200px);
+            overflow-y: auto;
+            background: rgba(0, 0, 0, 0.85);
+            border-radius: 15px;
+            padding: 15px;
+            pointer-events: all;
+            backdrop-filter: blur(10px);
+        }
+
+        .crafting-title {
+            color: #FFD700;
+            font-size: 24px;
+            font-weight: bold;
+            margin-bottom: 15px;
+            text-align: center;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+        }
+
+        .recipe-card {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 10px;
+            padding: 12px;
+            margin-bottom: 10px;
+            cursor: pointer;
+            transition: all 0.3s;
+            border: 2px solid transparent;
+        }
+
+        .recipe-card:hover {
+            background: rgba(255, 255, 255, 0.2);
+            transform: scale(1.02);
+        }
+
+        .recipe-card.available {
+            border-color: #4CAF50;
+            box-shadow: 0 0 15px rgba(76, 255, 76, 0.3);
+        }
+
+        .recipe-card.unavailable {
+            opacity: 0.5;
+        }
+
+        .recipe-name {
+            color: white;
+            font-size: 18px;
+            font-weight: bold;
+            margin-bottom: 5px;
+        }
+
+        .recipe-description {
+            color: #ccc;
+            font-size: 12px;
+            margin-bottom: 8px;
+        }
+
+        .recipe-ingredients {
+            color: white;
+            font-size: 14px;
+        }
+
+        #controls-help {
+            position: fixed;
+            bottom: 100px;
+            left: 20px;
+            background: rgba(0, 0, 0, 0.8);
+            color: white;
+            padding: 15px;
+            border-radius: 10px;
+            font-size: 14px;
+            pointer-events: all;
+            backdrop-filter: blur(10px);
+        }
+
+        .control-item {
+            margin: 5px 0;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .key {
+            background: rgba(255, 255, 255, 0.2);
+            padding: 3px 8px;
+            border-radius: 5px;
+            font-weight: bold;
+            min-width: 60px;
+            text-align: center;
+        }
+
+        #welcome-screen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.95);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            color: white;
+        }
+
+        #welcome-screen h1 {
+            font-size: 64px;
+            margin-bottom: 20px;
+            text-shadow: 3px 3px 6px rgba(0,0,0,0.8);
+        }
+
+        #welcome-screen p {
+            font-size: 24px;
+            margin: 10px 0;
+            color: #FFD700;
+        }
+
+        #start-button {
+            font-size: 32px;
+            padding: 20px 60px;
+            margin-top: 30px;
+            background: linear-gradient(135deg, #FFD700, #FFA500);
+            border: none;
+            border-radius: 15px;
+            color: white;
+            font-weight: bold;
+            cursor: pointer;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.3);
+            transition: transform 0.2s;
+        }
+
+        #start-button:hover {
+            transform: scale(1.1);
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        #notification {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(255, 215, 0, 0.95);
+            color: #333;
+            padding: 30px 50px;
+            border-radius: 20px;
+            font-size: 36px;
+            font-weight: bold;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+            z-index: 999;
+            pointer-events: none;
+            animation: popIn 0.3s ease-out;
+        }
+
+        @keyframes popIn {
+            0% { transform: translate(-50%, -50%) scale(0); }
+            50% { transform: translate(-50%, -50%) scale(1.1); }
+            100% { transform: translate(-50%, -50%) scale(1); }
+        }
+
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 10px;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: rgba(255, 215, 0, 0.5);
+            border-radius: 10px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(255, 215, 0, 0.8);
+        }
+    </style>
+</head>
+<body>
+    <div id="welcome-screen">
+        <h1>🏗️ BlockCraft Kids 🌈</h1>
+        <p>✨ A True 3D Building Adventure! ✨</p>
+        <p>🎮 Explore, Collect, Build & Craft!</p>
+        <p>🌍 Your Own Minecraft-Style World!</p>
+        <button id="start-button">🚀 Start Building!</button>
+    </div>
+
+    <div id="game-container" class="hidden">
+        <canvas id="game-canvas"></canvas>
+        
+        <div id="ui-overlay">
+            <div id="title-bar">
+                <div id="title">🏗️ BlockCraft Kids</div>
+                <div id="stats">
+                    <div class="stat-item">⭐ <span id="score">0</span></div>
+                    <div class="stat-item">📦 <span id="items-collected">0</span></div>
+                </div>
+            </div>
+
+            <div id="crafting-panel">
+                <div class="crafting-title">✨ Crafting ✨</div>
+                <div id="recipes-container"></div>
+            </div>
+
+            <div id="controls-help">
+                <div class="control-item"><span class="key">WASD</span> Move Camera</div>
+                <div class="control-item"><span class="key">Click</span> Mine/Place</div>
+                <div class="control-item"><span class="key">1-7</span> Select Block</div>
+                <div class="control-item"><span class="key">Scroll</span> Zoom</div>
+            </div>
+
+            <div id="hotbar"></div>
+        </div>
+    </div>
+
+    <script>
+        // ===== GAME CONSTANTS =====
+        const BLOCK_SIZE = 40;
+        const WORLD_WIDTH = 24;
+        const WORLD_DEPTH = 24;
+        const WORLD_HEIGHT = 12;
+        
+        const BlockType = {
+            AIR: 'air',
+            GRASS: 'grass',
+            DIRT: 'dirt',
+            STONE: 'stone',
+            FLOWER_RED: 'flower_red',
+            FLOWER_YELLOW: 'flower_yellow',
+            FLOWER_BLUE: 'flower_blue',
+            WOOD: 'wood',
+            BOUQUET: 'bouquet',
+            GARDEN: 'garden',
+            STONE_PATH: 'stone_path',
+            WOODEN_HOUSE: 'wooden_house'
+        };
+
+        const BLOCK_COLORS = {
+            [BlockType.GRASS]: { top: '#7EC850', side: '#6BA03E', bottom: '#5A8C2E' },
+            [BlockType.DIRT]: { top: '#8B6914', side: '#7A5C12', bottom: '#694F10' },
+            [BlockType.STONE]: { top: '#9E9E9E', side: '#808080', bottom: '#666666' },
+            [BlockType.FLOWER_RED]: { top: '#FF5555', side: '#FF3333', bottom: '#CC0000' },
+            [BlockType.FLOWER_YELLOW]: { top: '#FFD700', side: '#FFB700', bottom: '#CC9200' },
+            [BlockType.FLOWER_BLUE]: { top: '#5599FF', side: '#3377DD', bottom: '#1155BB' },
+            [BlockType.WOOD]: { top: '#8B4513', side: '#6F3609', bottom: '#5C2C07' },
+            [BlockType.BOUQUET]: { top: '#FF69B4', side: '#FF1493', bottom: '#C71585' },
+            [BlockType.GARDEN]: { top: '#98FB98', side: '#7CCD7C', bottom: '#54A854' },
+            [BlockType.STONE_PATH]: { top: '#B0B0B0', side: '#909090', bottom: '#707070' },
+            [BlockType.WOODEN_HOUSE]: { top: '#D2691E', side: '#A0522D', bottom: '#8B4513' }
+        };
+
+        const BLOCK_ICONS = {
+            [BlockType.GRASS]: '🌱',
+            [BlockType.DIRT]: '🟫',
+            [BlockType.STONE]: '🪨',
+            [BlockType.FLOWER_RED]: '🌹',
+            [BlockType.FLOWER_YELLOW]: '🌻',
+            [BlockType.FLOWER_BLUE]: '🌼',
+            [BlockType.WOOD]: '🪵',
+            [BlockType.BOUQUET]: '💐',
+            [BlockType.GARDEN]: '🌸',
+            [BlockType.STONE_PATH]: '🛤️',
+            [BlockType.WOODEN_HOUSE]: '🏠'
+        };
+
+        // ===== GAME STATE =====
+        class Game {
+            constructor() {
+                console.log('Game constructor called');
+                this.canvas = document.getElementById('game-canvas');
+                this.ctx = this.canvas.getContext('2d');
+                console.log('Canvas and context obtained:', !!this.canvas, !!this.ctx);
+                
+                this.world = [];
+                this.inventory = new Map();
+                this.selectedSlot = 0;
+                this.score = 0;
+                this.itemsCollected = 0;
+                // 3D First-Person Camera - start on ground level
+                this.camera = {
+                    x: WORLD_WIDTH / 2,
+                    y: 6,  // Start at a safe height above terrain
+                    z: WORLD_DEPTH / 2,  // Center of world
+                    pitch: -0.3,  // Looking down slightly
+                    yaw: 0,  // Facing north
+                    velocityY: 0
+                };
+                this.playerHeight = 1.6;
+                this.isOnGround = true;  // Start on ground
+                this.fov = 70;  // Standard FOV
+                this.gravityEnabled = false;  // Disable gravity for creative flying
+                this.cameraAngle = Math.PI / 4;
+                this.cameraPitch = Math.PI / 6;
+                this.keys = new Set();
+                this.mousePos = { x: 0, y: 0 };
+                this.hoveredBlock = null;
+                this.loggedOnce = false;
+                
+                console.log('Initializing world...');
+                this.initWorld();
+                console.log('Initializing inventory...');
+                this.initInventory();
+                console.log('Setting up controls...');
+                this.setupControls();
+                console.log('Setting up UI...');
+                this.setupUI();
+                console.log('Resizing canvas...');
+                this.resize();
+                window.addEventListener('resize', () => this.resize());
+                console.log('Game constructor complete');
+            }
+
+            initWorld() {
+                console.log('Initializing 3D terrain world...');
+                // Create 3D world with varied terrain
+                let blockCount = 0;
+                
+                // Create terrain with simple height variation
+                for (let x = 0; x < WORLD_WIDTH; x++) {
+                    this.world[x] = [];
+                    for (let y = 0; y < WORLD_HEIGHT; y++) {
+                        this.world[x][y] = [];
+                        for (let z = 0; z < WORLD_DEPTH; z++) {
+                            let blockType = BlockType.AIR;
+                            
+                            // Create varied terrain height using simple noise
+                            const centerX = WORLD_WIDTH / 2;
+                            const centerZ = WORLD_DEPTH / 2;
+                            const distFromCenter = Math.sqrt((x - centerX) ** 2 + (z - centerZ) ** 2);
+                            
+                            // Create hills and valleys
+                            const height = 2 + Math.floor(
+                                Math.sin(x * 0.3) * 1.5 + 
+                                Math.cos(z * 0.3) * 1.5 +
+                                Math.sin(distFromCenter * 0.5) * 1
+                            );
+                            
+                            if (y === 0) {
+                                // Bedrock layer
+                                blockType = BlockType.DIRT;
+                                blockCount++;
+                            } else if (y < height) {
+                                // Underground - dirt
+                                blockType = BlockType.DIRT;
+                                blockCount++;
+                            } else if (y === height) {
+                                // Surface - grass
+                                blockType = BlockType.GRASS;
+                                blockCount++;
+                            } else if (y === height + 1) {
+                                // Decorations on surface
+                                const rand = Math.random();
+                                if (rand < 0.05) {
+                                    const flowers = [BlockType.FLOWER_RED, BlockType.FLOWER_YELLOW, BlockType.FLOWER_BLUE];
+                                    blockType = flowers[Math.floor(Math.random() * flowers.length)];
+                                    blockCount++;
+                                } else if (rand < 0.08) {
+                                    blockType = BlockType.STONE;
+                                    blockCount++;
+                                } else if (rand < 0.10) {
+                                    blockType = BlockType.WOOD;
+                                    blockCount++;
+                                }
+                            }
+                            
+                            this.world[x][y][z] = blockType;
+                        }
+                    }
+                }
+                console.log(`World initialized with ${blockCount} blocks and varied terrain!`);
+            }
+
+            initInventory() {
+                const buildingBlocks = [
+                    BlockType.GRASS, BlockType.DIRT, BlockType.STONE,
+                    BlockType.FLOWER_RED, BlockType.FLOWER_YELLOW, 
+                    BlockType.FLOWER_BLUE, BlockType.WOOD
+                ];
+                
+                buildingBlocks.forEach(type => {
+                    this.inventory.set(type, 0);
+                });
+            }
+
+            setupControls() {
+                document.addEventListener('keydown', (e) => this.keys.add(e.key.toLowerCase()));
+                document.addEventListener('keyup', (e) => this.keys.delete(e.key.toLowerCase()));
+                
+                this.canvas.addEventListener('mousemove', (e) => {
+                    const rect = this.canvas.getBoundingClientRect();
+                    this.mousePos.x = e.clientX - rect.left;
+                    this.mousePos.y = e.clientY - rect.top;
+                });
+
+                this.canvas.addEventListener('click', (e) => this.handleClick(e));
+
+                this.canvas.addEventListener('wheel', (e) => {
+                    e.preventDefault();
+                    this.camera.y += e.deltaY > 0 ? 1 : -1;
+                    this.camera.y = Math.max(3, Math.min(20, this.camera.y));
+                });
+
+                // Hotbar selection
+                for (let i = 1; i <= 7; i++) {
+                    document.addEventListener('keydown', (e) => {
+                        if (e.key === i.toString()) {
+                            this.selectedSlot = i - 1;
+                            this.updateHotbar();
+                        }
+                    });
+                }
+            }
+
+            handleClick(e) {
+                if (!this.hoveredBlock) return;
+                
+                const { x, y, z } = this.hoveredBlock;
+                const blockType = this.world[x][y][z];
+                
+                if (e.shiftKey || e.ctrlKey) {
+                    // Place block
+                    const buildingBlocks = Array.from(this.inventory.keys()).filter(
+                        type => ![BlockType.BOUQUET, BlockType.GARDEN, BlockType.STONE_PATH, BlockType.WOODEN_HOUSE].includes(type)
+                    );
+                    const selectedType = buildingBlocks[this.selectedSlot];
+                    
+                    if (selectedType && this.inventory.get(selectedType) > 0) {
+                        // Find empty space above clicked block
+                        if (y < WORLD_HEIGHT - 1 && this.world[x][y + 1][z] === BlockType.AIR) {
+                            this.world[x][y + 1][z] = selectedType;
+                            this.inventory.set(selectedType, this.inventory.get(selectedType) - 1);
+                            this.updateHotbar();
+                            this.playSound(600);
+                        }
+                    }
+                } else {
+                    // Mine block
+                    if (blockType !== BlockType.AIR && y > 0) {
+                        this.world[x][y][z] = BlockType.AIR;
+                        this.collectItem(blockType);
+                        this.playSound(400);
+                    }
+                }
+            }
+
+            collectItem(blockType) {
+                if (!this.inventory.has(blockType)) {
+                    this.inventory.set(blockType, 0);
+                }
+                this.inventory.set(blockType, this.inventory.get(blockType) + 1);
+                this.score += 10;
+                this.itemsCollected++;
+                this.updateStats();
+                this.updateHotbar();
+            }
+
+            setupUI() {
+                // Setup hotbar
+                const hotbar = document.getElementById('hotbar');
+                const buildingBlocks = [
+                    BlockType.GRASS, BlockType.DIRT, BlockType.STONE,
+                    BlockType.FLOWER_RED, BlockType.FLOWER_YELLOW,
+                    BlockType.FLOWER_BLUE, BlockType.WOOD
+                ];
+
+                buildingBlocks.forEach((type, index) => {
+                    const slot = document.createElement('div');
+                    slot.className = 'hotbar-slot';
+                    slot.dataset.index = index;
+                    slot.innerHTML = `
+                        <div class="hotbar-icon">${BLOCK_ICONS[type]}</div>
+                        <div class="hotbar-count">0</div>
+                    `;
+                    slot.addEventListener('click', () => {
+                        this.selectedSlot = index;
+                        this.updateHotbar();
+                    });
+                    hotbar.appendChild(slot);
+                });
+
+                this.setupCrafting();
+                this.updateHotbar();
+            }
+
+            setupCrafting() {
+                const recipes = [
+                    {
+                        name: '💐 Bouquet',
+                        description: 'Beautiful flower bouquet!',
+                        ingredients: [
+                            { type: BlockType.FLOWER_RED, count: 1 },
+                            { type: BlockType.FLOWER_YELLOW, count: 1 },
+                            { type: BlockType.FLOWER_BLUE, count: 1 }
+                        ],
+                        result: BlockType.BOUQUET
+                    },
+                    {
+                        name: '🌸 Garden',
+                        description: 'Lovely garden patch!',
+                        ingredients: [
+                            { type: BlockType.GRASS, count: 2 },
+                            { type: BlockType.FLOWER_RED, count: 1 },
+                            { type: BlockType.FLOWER_YELLOW, count: 1 }
+                        ],
+                        result: BlockType.GARDEN
+                    },
+                    {
+                        name: '🛤️ Stone Path',
+                        description: 'Smooth stone pathway!',
+                        ingredients: [
+                            { type: BlockType.STONE, count: 3 }
+                        ],
+                        result: BlockType.STONE_PATH
+                    },
+                    {
+                        name: '🏠 Wooden House',
+                        description: 'Cozy wooden house!',
+                        ingredients: [
+                            { type: BlockType.WOOD, count: 5 }
+                        ],
+                        result: BlockType.WOODEN_HOUSE
+                    }
+                ];
+
+                const container = document.getElementById('recipes-container');
+                recipes.forEach((recipe) => {
+                    const card = document.createElement('div');
+                    card.className = 'recipe-card';
+                    
+                    const ingredientsText = recipe.ingredients
+                        .map(ing => `${BLOCK_ICONS[ing.type]} ${ing.count}`)
+                        .join(' + ');
+                    
+                    card.innerHTML = `
+                        <div class="recipe-name">${recipe.name}</div>
+                        <div class="recipe-description">${recipe.description}</div>
+                        <div class="recipe-ingredients">${ingredientsText} → ${BLOCK_ICONS[recipe.result]} 1</div>
+                    `;
+                    
+                    card.addEventListener('click', () => this.craft(recipe));
+                    container.appendChild(card);
+                });
+
+                this.recipes = recipes;
+            }
+
+            craft(recipe) {
+                const canCraft = recipe.ingredients.every(
+                    ing => (this.inventory.get(ing.type) || 0) >= ing.count
+                );
+
+                if (!canCraft) {
+                    this.showNotification('Need more materials! 📦');
+                    return;
+                }
+
+                // Remove ingredients
+                recipe.ingredients.forEach(ing => {
+                    this.inventory.set(ing.type, this.inventory.get(ing.type) - ing.count);
+                });
+
+                // Add result
+                this.inventory.set(recipe.result, (this.inventory.get(recipe.result) || 0) + 1);
+                
+                this.score += 50;
+                this.updateStats();
+                this.updateHotbar();
+                this.playSound(800);
+                this.showNotification(`🎉 Crafted ${recipe.name}! 🎉`);
+            }
+
+            updateHotbar() {
+                const slots = document.querySelectorAll('.hotbar-slot');
+                const buildingBlocks = [
+                    BlockType.GRASS, BlockType.DIRT, BlockType.STONE,
+                    BlockType.FLOWER_RED, BlockType.FLOWER_YELLOW,
+                    BlockType.FLOWER_BLUE, BlockType.WOOD
+                ];
+
+                slots.forEach((slot, index) => {
+                    const type = buildingBlocks[index];
+                    const count = this.inventory.get(type) || 0;
+                    slot.querySelector('.hotbar-count').textContent = count;
+                    
+                    if (index === this.selectedSlot) {
+                        slot.classList.add('selected');
+                    } else {
+                        slot.classList.remove('selected');
+                    }
+                });
+
+                // Update crafting availability
+                if (this.recipes && this.recipes.length > 0) {
+                    const cards = document.querySelectorAll('.recipe-card');
+                    this.recipes.forEach((recipe, index) => {
+                        const canCraft = recipe.ingredients.every(
+                            ing => (this.inventory.get(ing.type) || 0) >= ing.count
+                        );
+                        
+                        if (canCraft) {
+                            cards[index].classList.add('available');
+                            cards[index].classList.remove('unavailable');
+                        } else {
+                            cards[index].classList.remove('available');
+                            cards[index].classList.add('unavailable');
+                        }
+                    });
+                }
+            }
+
+            updateStats() {
+                document.getElementById('score').textContent = this.score;
+                document.getElementById('items-collected').textContent = this.itemsCollected;
+            }
+
+            showNotification(text) {
+                const notification = document.createElement('div');
+                notification.id = 'notification';
+                notification.textContent = text;
+                document.body.appendChild(notification);
+
+                setTimeout(() => {
+                    notification.remove();
+                }, 2000);
+            }
+
+            playSound(frequency) {
+                try {
+                    const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                    const oscillator = audioContext.createOscillator();
+                    const gainNode = audioContext.createGain();
+
+                    oscillator.connect(gainNode);
+                    gainNode.connect(audioContext.destination);
+
+                    oscillator.frequency.value = frequency;
+                    gainNode.gain.value = 0.1;
+                    oscillator.start();
+                    oscillator.stop(audioContext.currentTime + 0.1);
+                } catch (e) {
+                    // Audio not available
+                }
+            }
+
+            resize() {
+                this.canvas.width = window.innerWidth;
+                this.canvas.height = window.innerHeight;
+                console.log('Canvas resized to:', this.canvas.width, 'x', this.canvas.height);
+            }
+
+            update() {
+                // First-person camera movement (creative mode - no gravity)
+                const speed = 0.15;  // Walking speed
+                const rotSpeed = 0.04;  // Camera rotation speed
+                
+                // Movement (WASD relative to where you're looking)
+                const moveX = Math.sin(this.camera.yaw);
+                const moveZ = Math.cos(this.camera.yaw);
+                const strafeX = Math.cos(this.camera.yaw);
+                const strafeZ = -Math.sin(this.camera.yaw);
+                
+                let newX = this.camera.x;
+                let newZ = this.camera.z;
+                
+                if (this.keys.has('w')) {
+                    newX += moveX * speed;
+                    newZ += moveZ * speed;
+                }
+                if (this.keys.has('s')) {
+                    newX -= moveX * speed;
+                    newZ -= moveZ * speed;
+                }
+                if (this.keys.has('a')) {
+                    newX -= strafeX * speed;
+                    newZ -= strafeZ * speed;
+                }
+                if (this.keys.has('d')) {
+                    newX += strafeX * speed;
+                    newZ += strafeZ * speed;
+                }
+                
+                // Update horizontal position (keep in bounds)
+                this.camera.x = Math.max(0.5, Math.min(WORLD_WIDTH - 0.5, newX));
+                this.camera.z = Math.max(0.5, Math.min(WORLD_DEPTH - 0.5, newZ));
+                
+                // Vertical movement (Space/Shift for creative flying)
+                if (this.keys.has(' ') || this.keys.has('space')) {
+                    this.camera.y += speed;
+                }
+                if (this.keys.has('shift')) {
+                    this.camera.y -= speed;
+                }
+                
+                // Keep camera at reasonable height
+                this.camera.y = Math.max(2, Math.min(WORLD_HEIGHT + 10, this.camera.y));
+                
+                // Arrow keys for looking around
+                if (this.keys.has('arrowleft')) {
+                    this.camera.yaw += rotSpeed;
+                }
+                if (this.keys.has('arrowright')) {
+                    this.camera.yaw -= rotSpeed;
+                }
+                if (this.keys.has('arrowup')) {
+                    this.camera.pitch += rotSpeed;
+                    this.camera.pitch = Math.min(Math.PI / 2 - 0.01, this.camera.pitch);
+                }
+                if (this.keys.has('arrowdown')) {
+                    this.camera.pitch -= rotSpeed;
+                    this.camera.pitch = Math.max(-Math.PI / 2 + 0.01, this.camera.pitch);
+                }
+
+                // Find block player is looking at
+                this.hoveredBlock = this.getBlockAtCrosshair();
+            }
+
+            getBlockAtCrosshair() {
+                // Raycast from camera position in the direction player is looking
+                const maxDistance = 10;
+                const step = 0.1;
+                
+                // Direction vector based on pitch and yaw
+                const dirX = Math.sin(this.camera.yaw) * Math.cos(this.camera.pitch);
+                const dirY = Math.sin(this.camera.pitch);
+                const dirZ = Math.cos(this.camera.yaw) * Math.cos(this.camera.pitch);
+                
+                // Cast ray from camera
+                for (let dist = 0; dist < maxDistance; dist += step) {
+                    const x = Math.floor(this.camera.x + dirX * dist);
+                    const y = Math.floor(this.camera.y + dirY * dist);
+                    const z = Math.floor(this.camera.z + dirZ * dist);
+                    
+                    // Check bounds
+                    if (x < 0 || x >= WORLD_WIDTH || y < 0 || y >= WORLD_HEIGHT || z < 0 || z >= WORLD_DEPTH) {
+                        continue;
+                    }
+                    
+                    // Found a block!
+                    if (this.world[x][y][z] !== BlockType.AIR) {
+                        return { x, y, z };
+                    }
+                }
+                return null;
+            }
+
+            worldToScreen(x, y, z) {
+                // 3D Perspective projection (like Minecraft!)
+                // Translate to camera space
+                let dx = x - this.camera.x;
+                let dy = y - this.camera.y;
+                let dz = z - this.camera.z;
+
+                // Rotate around Y axis (yaw)
+                const cosYaw = Math.cos(this.camera.yaw);
+                const sinYaw = Math.sin(this.camera.yaw);
+                const rotX = dx * cosYaw - dz * sinYaw;
+                const rotZ = dx * sinYaw + dz * cosYaw;
+                dx = rotX;
+                dz = rotZ;
+
+                // Rotate around X axis (pitch)
+                const cosPitch = Math.cos(this.camera.pitch);
+                const sinPitch = Math.sin(this.camera.pitch);
+                const rotY = dy * cosPitch - dz * sinPitch;
+                const rotZ2 = dy * sinPitch + dz * cosPitch;
+                dy = rotY;
+                dz = rotZ2;
+
+                // Perspective projection
+                if (dz <= 0.5) return null; // Behind or too close to camera
+
+                const fovScale = this.canvas.height / Math.tan(this.fov * Math.PI / 360);
+                const screenX = (dx / dz) * fovScale + this.canvas.width / 2;
+                const screenY = (dy / dz) * fovScale + this.canvas.height / 2;
+
+                // Return with depth for sorting
+                return {
+                    x: screenX,
+                    y: screenY,
+                    depth: dz,
+                    scale: fovScale / (dz * 0.8)
+                };
+            }
+
+            render() {
+                // Sky gradient
+                const gradient = this.ctx.createLinearGradient(0, 0, 0, this.canvas.height);
+                gradient.addColorStop(0, '#5DA7DB');  // Sky blue
+                gradient.addColorStop(0.5, '#87CEEB');
+                gradient.addColorStop(1, '#C0E0F0');  // Light horizon
+                this.ctx.fillStyle = gradient;
+                this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+
+                // Draw sun
+                this.ctx.fillStyle = '#FFD700';
+                this.ctx.shadowColor = '#FFA500';
+                this.ctx.shadowBlur = 20;
+                this.ctx.beginPath();
+                this.ctx.arc(this.canvas.width - 100, 80, 35, 0, Math.PI * 2);
+                this.ctx.fill();
+                this.ctx.shadowBlur = 0;
+
+                // Collect all visible blocks with screen positions
+                const blocks = [];
+                for (let y = 0; y < WORLD_HEIGHT; y++) {
+                    for (let x = 0; x < WORLD_WIDTH; x++) {
+                        for (let z = 0; z < WORLD_DEPTH; z++) {
+                            const blockType = this.world[x][y][z];
+                            if (blockType !== BlockType.AIR) {
+                                const pos = this.worldToScreen(x + 0.5, y + 0.5, z + 0.5);
+                                if (pos && pos.depth > 0) {
+                                    blocks.push({ x, y, z, type: blockType, pos });
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Sort by depth (far to near for proper layering)
+                blocks.sort((a, b) => b.pos.depth - a.pos.depth);
+
+                // Draw all blocks
+                let drawnCount = 0;
+                blocks.forEach(block => {
+                    const drawn = this.drawBlock3D(block.x, block.y, block.z, block.type, block.pos);
+                    if (drawn) drawnCount++;
+                });
+
+                // Draw UI overlays
+                this.ctx.fillStyle = 'white';
+                this.ctx.font = 'bold 15px Arial';
+                this.ctx.strokeStyle = 'black';
+                this.ctx.lineWidth = 3;
+                
+                const debugText = [
+                    `Pos: (${this.camera.x.toFixed(1)}, ${this.camera.y.toFixed(1)}, ${this.camera.z.toFixed(1)})`,
+                    `View: ${(this.camera.yaw * 180 / Math.PI).toFixed(0)}° | ${(this.camera.pitch * 180 / Math.PI).toFixed(0)}°`,
+                    `WASD: Move | Space/Shift: Up/Down | Arrows: Look | Blocks: ${blocks.length}`
+                ];
+                
+                debugText.forEach((text, i) => {
+                    this.ctx.strokeText(text, 10, this.canvas.height - 75 + i * 20);
+                    this.ctx.fillText(text, 10, this.canvas.height - 75 + i * 20);
+                });
+                
+                // Draw crosshair
+                const centerX = this.canvas.width / 2;
+                const centerY = this.canvas.height / 2;
+                const crosshairSize = 12;
+                
+                this.ctx.strokeStyle = 'white';
+                this.ctx.lineWidth = 2;
+                this.ctx.shadowColor = 'black';
+                this.ctx.shadowBlur = 3;
+                
+                this.ctx.beginPath();
+                this.ctx.moveTo(centerX - crosshairSize, centerY);
+                this.ctx.lineTo(centerX + crosshairSize, centerY);
+                this.ctx.stroke();
+                
+                this.ctx.beginPath();
+                this.ctx.moveTo(centerX, centerY - crosshairSize);
+                this.ctx.lineTo(centerX, centerY + crosshairSize);
+                this.ctx.stroke();
+                
+                this.ctx.shadowBlur = 0;
+                
+                // Highlight targeted block
+                if (this.hoveredBlock) {
+                    const blockPos = this.worldToScreen(
+                        this.hoveredBlock.x + 0.5,
+                        this.hoveredBlock.y + 0.5,
+                        this.hoveredBlock.z + 0.5
+                    );
+                    
+                    if (blockPos && blockPos.depth > 0) {
+                        const size = BLOCK_SIZE * blockPos.scale * 0.32;
+                        this.ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
+                        this.ctx.lineWidth = 2.5;
+                        this.ctx.strokeRect(blockPos.x - size, blockPos.y - size, size * 2, size * 2);
+                    }
+                }
+            }
+
+            drawBlock3D(x, y, z, type, centerPos) {
+                if (!centerPos || centerPos.depth <= 0) return false;
+
+                const colors = BLOCK_COLORS[type];
+                if (!colors) return false;
+
+                // Calculate block size - balanced for visibility
+                const size = BLOCK_SIZE * centerPos.scale * 0.25;
+                
+                // Skip if too small or off screen
+                if (size < 2 || centerPos.x < -size * 3 || centerPos.x > this.canvas.width + size * 3 ||
+                    centerPos.y < -size * 3 || centerPos.y > this.canvas.height + size * 3) {
+                    return false;
+                }
+
+                this.ctx.save();
+
+                // Draw 3D cube with proper faces
+                const x0 = centerPos.x;
+                const y0 = centerPos.y;
+                const s = size;
+                
+                // Calculate depth-based shading
+                const depthFade = Math.max(0.3, Math.min(1, 10 / centerPos.depth));
+                
+                // Top face (brightest) - only if looking down at it
+                if (this.camera.pitch < 0) {
+                    this.ctx.beginPath();
+                    this.ctx.moveTo(x0, y0 - s);
+                    this.ctx.lineTo(x0 + s, y0 - s * 0.5);
+                    this.ctx.lineTo(x0, y0);
+                    this.ctx.lineTo(x0 - s, y0 - s * 0.5);
+                    this.ctx.closePath();
+                    this.ctx.fillStyle = this.shadeColor(colors.top, 1.0 * depthFade);
+                    this.ctx.fill();
+                    this.ctx.strokeStyle = 'rgba(0,0,0,0.15)';
+                    this.ctx.lineWidth = Math.max(1, size / 20);
+                    this.ctx.stroke();
+                }
+
+                // Left face (darker)
+                this.ctx.beginPath();
+                this.ctx.moveTo(x0 - s, y0 - s * 0.5);
+                this.ctx.lineTo(x0, y0);
+                this.ctx.lineTo(x0, y0 + s);
+                this.ctx.lineTo(x0 - s, y0 + s * 0.5);
+                this.ctx.closePath();
+                this.ctx.fillStyle = this.shadeColor(colors.side, 0.65 * depthFade);
+                this.ctx.fill();
+                this.ctx.strokeStyle = 'rgba(0,0,0,0.15)';
+                this.ctx.stroke();
+
+                // Right face (medium)
+                this.ctx.beginPath();
+                this.ctx.moveTo(x0 + s, y0 - s * 0.5);
+                this.ctx.lineTo(x0, y0);
+                this.ctx.lineTo(x0, y0 + s);
+                this.ctx.lineTo(x0 + s, y0 + s * 0.5);
+                this.ctx.closePath();
+                this.ctx.fillStyle = this.shadeColor(colors.bottom, 0.80 * depthFade);
+                this.ctx.fill();
+                this.ctx.strokeStyle = 'rgba(0,0,0,0.15)';
+                this.ctx.stroke();
+
+                // Draw icon on top face
+                if (size > 6 && this.camera.pitch < 0) {
+                    this.ctx.fillStyle = `rgba(255, 255, 255, ${depthFade})`;
+                    this.ctx.font = `bold ${Math.max(6, size * 0.5)}px Arial`;
+                    this.ctx.textAlign = 'center';
+                    this.ctx.textBaseline = 'middle';
+                    this.ctx.shadowColor = 'rgba(0,0,0,0.6)';
+                    this.ctx.shadowBlur = 2;
+                    this.ctx.fillText(BLOCK_ICONS[type] || '?', x0, y0 - s * 0.5);
+                    this.ctx.shadowBlur = 0;
+                }
+
+                this.ctx.restore();
+                return true;
+            }
+
+            shadeColor(color, amount) {
+                // Convert hex to RGB, apply shade, convert back
+                const num = parseInt(color.replace('#', ''), 16);
+                const r = Math.floor((num >> 16) * amount);
+                const g = Math.floor(((num >> 8) & 0x00FF) * amount);
+                const b = Math.floor((num & 0x0000FF) * amount);
+                return `rgb(${r}, ${g}, ${b})`;
+            }
+
+            start() {
+                console.log('Game starting...');
+                console.log('Canvas size:', this.canvas.width, 'x', this.canvas.height);
+                console.log('Camera position:', this.camera);
+                
+                let frameCount = 0;
+                const loop = () => {
+                    this.update();
+                    this.render();
+                    
+                    if (frameCount === 0) {
+                        console.log('First frame rendered');
+                    }
+                    frameCount++;
+                    
+                    requestAnimationFrame(loop);
+                };
+                loop();
+            }
+        }
+
+        // ===== INITIALIZATION =====
+        let game;
+
+        document.getElementById('start-button').addEventListener('click', () => {
+            document.getElementById('welcome-screen').classList.add('hidden');
+            document.getElementById('game-container').classList.remove('hidden');
+            
+            game = new Game();
+            game.start();
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🏗️ My Building Game - For Kids! 🌈</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            font-family: 'Comic Sans MS', 'Arial', sans-serif;
+            min-height: 100vh;
+        }
+        
+        #game-container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        .welcome-screen {
+            text-align: center;
+            padding: 50px;
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+        }
+
+        .welcome-screen h1 {
+            font-size: 64px;
+            color: #FF6B6B;
+            margin: 20px 0;
+            text-shadow: 3px 3px 6px rgba(0,0,0,0.2);
+        }
+
+        .welcome-screen p {
+            font-size: 28px;
+            color: #4ECDC4;
+            margin: 20px 0;
+        }
+
+        .start-button {
+            font-size: 36px;
+            padding: 20px 60px;
+            background: linear-gradient(135deg, #FFD700, #FFA500);
+            border: none;
+            border-radius: 20px;
+            color: white;
+            font-weight: bold;
+            cursor: pointer;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.3);
+            transition: transform 0.2s;
+            margin: 20px;
+        }
+
+        .start-button:hover {
+            transform: scale(1.1);
+        }
+
+        .start-button:active {
+            transform: scale(0.95);
+        }
+
+        .hidden {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <div id="welcome-screen" class="welcome-screen">
+            <h1>🏗️ My Building Game 🌈</h1>
+            <p>🌟 A Fun Game for Little Builders! 🌟</p>
+            <p>✨ Collect flowers, grass, stones, and wood!</p>
+            <p>🎨 Make beautiful things by mixing items!</p>
+            <p>🏠 Build houses, gardens, and paths!</p>
+            <button class="start-button" onclick="startGame()">🎮 Start Playing! 🎮</button>
+        </div>
+        
+        <div id="minecraft-game" class="hidden"></div>
+    </div>
+
+    <script type="module">
+        import { MinecraftGameUI } from './src/minecraft-game/MinecraftGameUI.js';
+        
+        window.startGame = function() {
+            document.getElementById('welcome-screen').classList.add('hidden');
+            document.getElementById('minecraft-game').classList.remove('hidden');
+            
+            // Initialize the game
+            new MinecraftGameUI('minecraft-game');
+        };
+    </script>
+</body>
+</html>

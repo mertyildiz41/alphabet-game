@@ -1,0 +1,30 @@
+{
+  "name": "numberblocks-math-game",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "A fun NumberBlocks math game for 4-5 year olds to learn counting, addition, and subtraction.",
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "tsc",
+    "watch": "tsc --watch",
+    "serve": "npm run build && npx http-server -p 8080 -o /index.html",
+    "dev": "concurrently \"npm run watch\" \"npx http-server -p 8080 -o /index.html\""
+  },
+  "keywords": [
+    "numberblocks",
+    "math",
+    "kids",
+    "education",
+    "game",
+    "typescript"
+  ],
+  "author": "",
+  "license": "MIT",
+  "devDependencies": {
+    "typescript": "^5.3.0"
+  },
+  "optionalDependencies": {
+    "http-server": "^14.1.1",
+    "concurrently": "^8.2.2"
+  }
+}

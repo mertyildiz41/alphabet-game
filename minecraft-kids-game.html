@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🏗️ My Building Game - For Kids! 🌈</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            font-family: 'Comic Sans MS', 'Arial', sans-serif;
+            min-height: 100vh;
+        }
+        
+        #game-container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        .welcome-screen {
+            text-align: center;
+            padding: 50px;
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+        }
+
+        .welcome-screen h1 {
+            font-size: 64px;
+            color: #FF6B6B;
+            margin: 20px 0;
+            text-shadow: 3px 3px 6px rgba(0,0,0,0.2);
+        }
+
+        .welcome-screen p {
+            font-size: 28px;
+            color: #4ECDC4;
+            margin: 20px 0;
+        }
+
+        .start-button {
+            font-size: 36px;
+            padding: 20px 60px;
+            background: linear-gradient(135deg, #FFD700, #FFA500);
+            border: none;
+            border-radius: 20px;
+            color: white;
+            font-weight: bold;
+            cursor: pointer;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.3);
+            transition: transform 0.2s;
+            margin: 20px;
+        }
+
+        .start-button:hover {
+            transform: scale(1.1);
+        }
+
+        .start-button:active {
+            transform: scale(0.95);
+        }
+
+        .hidden {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <div id="welcome-screen" class="welcome-screen">
+            <h1>🏗️ My Building Game 🌈</h1>
+            <p>🌟 A Fun Game for Little Builders! 🌟</p>
+            <p>✨ Collect flowers, grass, stones, and wood!</p>
+            <p>🎨 Make beautiful things by mixing items!</p>
+            <p>🏠 Build houses, gardens, and paths!</p>
+            <button class="start-button" onclick="startGame()">🎮 Start Playing! 🎮</button>
+        </div>
+        
+        <div id="minecraft-game" class="hidden"></div>
+    </div>
+
+    <script>
+        // Block Types
+        const BlockType = {
+            GRASS: 'grass',
+            DIRT: 'dirt',
+            STONE: 'stone',
+            FLOWER_RED: 'flower_red',
+            FLOWER_YELLOW: 'flower_yellow',
+            FLOWER_BLUE: 'flower_blue',
+            WOOD: 'wood',
+            AIR: 'air'
+        };
+
+        const ItemType = {
+            GRASS: 'grass',
+            DIRT: 'dirt',
+            STONE: 'stone',
+            FLOWER_RED: 'flower_red',
+            FLOWER_YELLOW: 'flower_yellow',
+            FLOWER_BLUE: 'flower_blue',
+            WOOD: 'wood',
+            BOUQUET: 'bouquet',
+            GARDEN: 'garden',
+            STONE_PATH: 'stone_path',
+            WOODEN_HOUSE: 'wooden_house'
+        };
+
+        // World Class
+        class World {
+            constructor(width = 20, height = 10, depth = 20) {
+                this.worldSize = { width, height, depth };
+                this.blocks = this.generateWorld();
+            }
+
+            generateWorld() {
+                const blocks = [];
+                const colorMap = {
+                    [BlockType.GRASS]: '#7EC850',
+                    [BlockType.DIRT]: '#8B6914',
+                    [BlockType.STONE]: '#808080',
+                    [BlockType.FLOWER_RED]: '#FF5555',
+                    [BlockType.FLOWER_YELLOW]: '#FFD700',
+                    [BlockType.FLOWER_BLUE]: '#5599FF',
+                    [BlockType.WOOD]: '#8B4513',
+                    [BlockType.AIR]: 'transparent'
+                };
+
+                for (let x = 0; x < this.worldSize.width; x++) {
+                    blocks[x] = [];
+                    for (let y = 0; y < this.worldSize.height; y++) {
+                        blocks[x][y] = [];
+                        for (let z = 0; z < this.worldSize.depth; z++) {
+                            let type;
+                            if (y === 0) {
+                                type = BlockType.GRASS;
+                            } else if (y === 1 && Math.random() < 0.15) {
+                                const flowers = [BlockType.FLOWER_RED, BlockType.FLOWER_YELLOW, BlockType.FLOWER_BLUE];
+                                type = flowers[Math.floor(Math.random() * flowers.length)];
+                            } else if (y >= 1 && y <= 3 && Math.random() < 0.08) {
+                                type = BlockType.STONE;
+                            } else if (y >= 1 && y <= 2 && Math.random() < 0.05) {
+                                type = BlockType.WOOD;
+                            } else {
+                                type = BlockType.AIR;
+                            }
+
+                            blocks[x][y][z] = {
+                                type: type,
+                                position: { x, y, z },
+                                color: colorMap[type],
+                                isMineable: type !== BlockType.AIR
+                            };
+                        }
+                    }
+                }
+                return blocks;
+            }
+
+            getBlock(position) {
+                const { x, y, z } = position;
+                if (x >= 0 && x < this.worldSize.width &&
+                    y >= 0 && y < this.worldSize.height &&
+                    z >= 0 && z < this.worldSize.depth) {
+                    return this.blocks[x][y][z];
+                }
+                return null;
+            }
+
+            removeBlock(position) {
+                const block = this.getBlock(position);
+                if (block && block.isMineable) {
+                    const blockType = block.type;
+                    this.blocks[position.x][position.y][position.z] = {
+                        type: BlockType.AIR,
+                        position: position,
+                        color: 'transparent',
+                        isMineable: false
+                    };
+                    return blockType;
+                }
+                return null;
+            }
+        }
+
+        // Player Class
+        class Player {
+            constructor() {
+                this.position = { x: 10, y: 2, z: 10 };
+                this.inventory = new Map();
+            }
+
+            move(direction) {
+                const moveSpeed = 1;
+                switch (direction) {
+                    case 'forward':
+                        this.position.z -= moveSpeed;
+                        break;
+                    case 'backward':
+                        this.position.z += moveSpeed;
+                        break;
+                    case 'left':
+                        this.position.x -= moveSpeed;
+                        break;
+                    case 'right':
+                        this.position.x += moveSpeed;
+                        break;
+                }
+                this.position.x = Math.max(0, Math.min(19, this.position.x));
+                this.position.z = Math.max(0, Math.min(19, this.position.z));
+            }
+
+            addItemToInventory(itemType, count = 1) {
+                const currentCount = this.inventory.get(itemType) || 0;
+                this.inventory.set(itemType, currentCount + count);
+            }
+
+            removeItemFromInventory(itemType, count = 1) {
+                const currentCount = this.inventory.get(itemType) || 0;
+                if (currentCount >= count) {
+                    this.inventory.set(itemType, currentCount - count);
+                    return true;
+                }
+                return false;
+            }
+
+            getInventoryCount(itemType) {
+                return this.inventory.get(itemType) || 0;
+            }
+        }
+
+        // Crafting System
+        class CraftingSystem {
+            constructor() {
+                this.recipes = [
+                    {
+                        name: '🌸 Bouquet',
+                        description: 'Mix 3 flowers to make a beautiful bouquet!',
+                        ingredients: [
+                            { type: ItemType.FLOWER_RED, count: 1 },
+                            { type: ItemType.FLOWER_YELLOW, count: 1 },
+                            { type: ItemType.FLOWER_BLUE, count: 1 }
+                        ],
+                        result: { type: ItemType.BOUQUET, count: 1 }
+                    },
+                    {
+                        name: '🌼 Garden',
+                        description: 'Put grass and 2 flowers together for a garden!',
+                        ingredients: [
+                            { type: ItemType.GRASS, count: 2 },
+                            { type: ItemType.FLOWER_RED, count: 1 },
+                            { type: ItemType.FLOWER_YELLOW, count: 1 }
+                        ],
+                        result: { type: ItemType.GARDEN, count: 1 }
+                    },
+                    {
+                        name: '🛤️ Stone Path',
+                        description: 'Use 3 stones to build a path!',
+                        ingredients: [
+                            { type: ItemType.STONE, count: 3 }
+                        ],
+                        result: { type: ItemType.STONE_PATH, count: 1 }
+                    },
+                    {
+                        name: '🏠 Wooden House',
+                        description: 'Collect 5 wood blocks to build a house!',
+                        ingredients: [
+                            { type: ItemType.WOOD, count: 5 }
+                        ],
+                        result: { type: ItemType.WOODEN_HOUSE, count: 1 }
+                    }
+                ];
+            }
+
+            canCraft(recipe, player) {
+                for (const ingredient of recipe.ingredients) {
+                    if (player.getInventoryCount(ingredient.type) < ingredient.count) {
+                        return false;
+                    }
+                }
+                return true;
+            }
+
+            craft(recipe, player) {
+                if (!this.canCraft(recipe, player)) {
+                    return false;
+                }
+                for (const ingredient of recipe.ingredients) {
+                    player.removeItemFromInventory(ingredient.type, ingredient.count);
+                }
+                player.addItemToInventory(recipe.result.type, recipe.result.count);
+                return true;
+            }
+        }
+
+        // Main Game
+        class MinecraftGame {
+            constructor() {
+                this.world = new World(20, 10, 20);
+                this.player = new Player();
+                this.craftingSystem = new CraftingSystem();
+                this.score = 0;
+                this.itemsCollected = 0;
+                this.isRunning = true;
+            }
+
+            movePlayer(direction) {
+                if (!this.isRunning) return;
+                this.player.move(direction);
+            }
+
+            mineBlock() {
+                if (!this.isRunning) return false;
+
+                const playerPos = this.player.position;
+                const checkPositions = [
+                    { x: playerPos.x, y: playerPos.y, z: playerPos.z },
+                    { x: playerPos.x, y: playerPos.y - 1, z: playerPos.z },
+                    { x: playerPos.x + 1, y: playerPos.y, z: playerPos.z },
+                    { x: playerPos.x - 1, y: playerPos.y, z: playerPos.z },
+                    { x: playerPos.x, y: playerPos.y, z: playerPos.z + 1 },
+                    { x: playerPos.x, y: playerPos.y, z: playerPos.z - 1 }
+                ];
+
+                for (const pos of checkPositions) {
+                    const block = this.world.getBlock(pos);
+                    if (block && block.isMineable && block.type !== BlockType.AIR) {
+                        const blockType = this.world.removeBlock(pos);
+                        if (blockType) {
+                            this.player.addItemToInventory(blockType, 1);
+                            this.itemsCollected++;
+                            this.score += 10;
+                            return true;
+                        }
+                    }
+                }
+                return false;
+            }
+
+            craftItem(recipeIndex) {
+                const recipe = this.craftingSystem.recipes[recipeIndex];
+                const success = this.craftingSystem.craft(recipe, this.player);
+                if (success) {
+                    this.score += 50;
+                }
+                return success;
+            }
+        }
+
+        // UI Class
+        class MinecraftGameUI {
+            constructor(containerId) {
+                this.game = new MinecraftGame();
+                this.keys = new Set();
+                this.container = document.getElementById(containerId);
+                
+                this.canvas = document.createElement('canvas');
+                this.canvas.width = 800;
+                this.canvas.height = 600;
+                this.canvas.style.border = '4px solid #8B4513';
+                this.canvas.style.borderRadius = '10px';
+                this.canvas.style.display = 'block';
+                this.canvas.style.margin = '20px auto';
+                this.canvas.style.backgroundColor = '#87CEEB';
+                
+                this.ctx = this.canvas.getContext('2d');
+                this.setupUI();
+                this.setupControls();
+                this.gameLoop();
+            }
+
+            setupUI() {
+                this.container.innerHTML = '';
+                this.container.style.fontFamily = 'Arial, sans-serif';
+                this.container.style.backgroundColor = '#FFF8DC';
+                this.container.style.padding = '20px';
+                this.container.style.borderRadius = '15px';
+
+                const title = document.createElement('h1');
+                title.textContent = '🏗️ My Building Game 🌈';
+                title.style.textAlign = 'center';
+                title.style.color = '#FF6B6B';
+                title.style.fontSize = '48px';
+                title.style.margin = '10px';
+                title.style.textShadow = '3px 3px 6px rgba(0,0,0,0.2)';
+                this.container.appendChild(title);
+
+                const instructions = document.createElement('div');
+                instructions.style.textAlign = 'center';
+                instructions.style.fontSize = '24px';
+                instructions.style.marginBottom = '15px';
+                instructions.style.color = '#4ECDC4';
+                instructions.style.fontWeight = 'bold';
+                instructions.innerHTML = '⬆️⬇️⬅️➡️ Move | 🖱️ CLICK to Mine | 🎨 Click Recipes to Craft!';
+                this.container.appendChild(instructions);
+
+                this.container.appendChild(this.canvas);
+
+                const statsDiv = document.createElement('div');
+                statsDiv.id = 'minecraft-stats';
+                statsDiv.style.textAlign = 'center';
+                statsDiv.style.fontSize = '28px';
+                statsDiv.style.margin = '20px';
+                statsDiv.style.padding = '15px';
+                statsDiv.style.backgroundColor = '#FFE66D';
+                statsDiv.style.borderRadius = '15px';
+                statsDiv.style.fontWeight = 'bold';
+                statsDiv.style.boxShadow = '0 4px 8px rgba(0,0,0,0.2)';
+                this.container.appendChild(statsDiv);
+
+                const inventoryDiv = document.createElement('div');
+                inventoryDiv.id = 'minecraft-inventory';
+                inventoryDiv.style.display = 'flex';
+                inventoryDiv.style.flexWrap = 'wrap';
+                inventoryDiv.style.justifyContent = 'center';
+                inventoryDiv.style.gap = '10px';
+                inventoryDiv.style.margin = '20px';
+                this.container.appendChild(inventoryDiv);
+
+                const craftingTitle = document.createElement('h2');
+                craftingTitle.textContent = '✨ Crafting Magic! ✨';
+                craftingTitle.style.textAlign = 'center';
+                craftingTitle.style.color = '#9B59B6';
+                craftingTitle.style.fontSize = '36px';
+                this.container.appendChild(craftingTitle);
+
+                const craftingDiv = document.createElement('div');
+                craftingDiv.id = 'minecraft-crafting';
+                craftingDiv.style.display = 'flex';
+                craftingDiv.style.flexWrap = 'wrap';
+                craftingDiv.style.justifyContent = 'center';
+                craftingDiv.style.gap = '15px';
+                craftingDiv.style.margin = '20px';
+                this.container.appendChild(craftingDiv);
+            }
+
+            setupControls() {
+                document.addEventListener('keydown', (e) => {
+                    this.keys.add(e.key);
+                });
+
+                document.addEventListener('keyup', (e) => {
+                    this.keys.delete(e.key);
+                });
+
+                this.canvas.addEventListener('click', () => {
+                    const mined = this.game.mineBlock();
+                    if (mined) {
+                        this.playSound('mine');
+                    }
+                });
+            }
+
+            handleInput() {
+                if (this.keys.has('ArrowUp') || this.keys.has('w')) {
+                    this.game.movePlayer('forward');
+                }
+                if (this.keys.has('ArrowDown') || this.keys.has('s')) {
+                    this.game.movePlayer('backward');
+                }
+                if (this.keys.has('ArrowLeft') || this.keys.has('a')) {
+                    this.game.movePlayer('left');
+                }
+                if (this.keys.has('ArrowRight') || this.keys.has('d')) {
+                    this.game.movePlayer('right');
+                }
+            }
+
+            getBlockIcon(blockType) {
+                const icons = {
+                    [BlockType.GRASS]: '🌱',
+                    [BlockType.DIRT]: '🟫',
+                    [BlockType.STONE]: '🪨',
+                    [BlockType.FLOWER_RED]: '🌹',
+                    [BlockType.FLOWER_YELLOW]: '🌻',
+                    [BlockType.FLOWER_BLUE]: '🌼',
+                    [BlockType.WOOD]: '🪵',
+                    [BlockType.AIR]: ''
+                };
+                return icons[blockType] || '';
+            }
+
+            getItemIcon(itemType) {
+                const icons = {
+                    [ItemType.GRASS]: '🌱',
+                    [ItemType.DIRT]: '🟫',
+                    [ItemType.STONE]: '🪨',
+                    [ItemType.FLOWER_RED]: '🌹',
+                    [ItemType.FLOWER_YELLOW]: '🌻',
+                    [ItemType.FLOWER_BLUE]: '🌼',
+                    [ItemType.WOOD]: '🪵',
+                    [ItemType.BOUQUET]: '💐',
+                    [ItemType.GARDEN]: '🌸',
+                    [ItemType.STONE_PATH]: '🛤️',
+                    [ItemType.WOODEN_HOUSE]: '🏠'
+                };
+                return icons[itemType] || '❓';
+            }
+
+            render() {
+                this.ctx.fillStyle = '#87CEEB';
+                this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+
+                // Draw sun
+                this.ctx.fillStyle = '#FFD700';
+                this.ctx.beginPath();
+                this.ctx.arc(700, 100, 40, 0, Math.PI * 2);
+                this.ctx.fill();
+
+                const worldSize = this.game.world.worldSize;
+                const blockSize = 30;
+                const offsetX = 100;
+                const offsetY = 100;
+
+                // Draw world
+                for (let x = 0; x < worldSize.width; x++) {
+                    for (let z = 0; z < worldSize.depth; z++) {
+                        const screenX = offsetX + x * blockSize;
+                        const screenY = offsetY + z * blockSize;
+
+                        this.ctx.fillStyle = '#7EC850';
+                        this.ctx.fillRect(screenX, screenY, blockSize - 2, blockSize - 2);
+
+                        for (let y = 1; y < worldSize.height; y++) {
+                            const block = this.game.world.getBlock({ x, y, z });
+                            if (block && block.type !== BlockType.AIR) {
+                                this.ctx.fillStyle = block.color;
+                                this.ctx.fillRect(screenX + 3, screenY + 3, blockSize - 8, blockSize - 8);
+                                
+                                this.ctx.fillStyle = '#FFFFFF';
+                                this.ctx.font = 'bold 16px Arial';
+                                this.ctx.textAlign = 'center';
+                                this.ctx.textBaseline = 'middle';
+                                const icon = this.getBlockIcon(block.type);
+                                this.ctx.fillText(icon, screenX + blockSize / 2, screenY + blockSize / 2);
+                            }
+                        }
+                    }
+                }
+
+                // Draw player
+                const playerPos = this.game.player.position;
+                const playerX = offsetX + playerPos.x * blockSize;
+                const playerY = offsetY + playerPos.z * blockSize;
+                
+                this.ctx.fillStyle = '#FF6B6B';
+                this.ctx.beginPath();
+                this.ctx.arc(playerX + blockSize / 2, playerY + blockSize / 2, 12, 0, Math.PI * 2);
+                this.ctx.fill();
+                
+                this.ctx.fillStyle = '#FFFFFF';
+                this.ctx.font = 'bold 20px Arial';
+                this.ctx.textAlign = 'center';
+                this.ctx.textBaseline = 'middle';
+                this.ctx.fillText('😊', playerX + blockSize / 2, playerY + blockSize / 2);
+            }
+
+            updateUI() {
+                const statsDiv = document.getElementById('minecraft-stats');
+                if (statsDiv) {
+                    statsDiv.innerHTML = `⭐ Score: ${this.game.score} | 📦 Items Collected: ${this.game.itemsCollected}`;
+                }
+
+                const inventoryDiv = document.getElementById('minecraft-inventory');
+                if (inventoryDiv) {
+                    inventoryDiv.innerHTML = '<h3 style="width: 100%; text-align: center; color: #E67E22; font-size: 32px;">🎒 My Collection</h3>';
+                    
+                    this.game.player.inventory.forEach((count, itemType) => {
+                        if (count > 0) {
+                            const itemDiv = document.createElement('div');
+                            itemDiv.style.padding = '15px 25px';
+                            itemDiv.style.backgroundColor = '#95E1D3';
+                            itemDiv.style.borderRadius = '15px';
+                            itemDiv.style.fontSize = '24px';
+                            itemDiv.style.fontWeight = 'bold';
+                            itemDiv.style.boxShadow = '0 4px 6px rgba(0,0,0,0.2)';
+                            itemDiv.textContent = `${this.getItemIcon(itemType)} ${count}`;
+                            inventoryDiv.appendChild(itemDiv);
+                        }
+                    });
+                }
+
+                const craftingDiv = document.getElementById('minecraft-crafting');
+                if (craftingDiv) {
+                    craftingDiv.innerHTML = '';
+                    
+                    this.game.craftingSystem.recipes.forEach((recipe, index) => {
+                        const recipeCard = document.createElement('div');
+                        recipeCard.style.padding = '20px';
+                        recipeCard.style.backgroundColor = '#F8B195';
+                        recipeCard.style.borderRadius = '15px';
+                        recipeCard.style.cursor = 'pointer';
+                        recipeCard.style.minWidth = '250px';
+                        recipeCard.style.boxShadow = '0 6px 10px rgba(0,0,0,0.3)';
+                        recipeCard.style.transition = 'transform 0.2s';
+                        
+                        const canCraft = this.game.craftingSystem.canCraft(recipe, this.game.player);
+                        recipeCard.style.opacity = canCraft ? '1' : '0.5';
+                        
+                        recipeCard.innerHTML = `
+                            <div style="font-size: 28px; font-weight: bold; margin-bottom: 10px;">${recipe.name}</div>
+                            <div style="font-size: 18px; margin-bottom: 10px; color: #2C3E50;">${recipe.description}</div>
+                            <div style="font-size: 20px;">
+                                ${recipe.ingredients.map(ing => 
+                                    `${this.getItemIcon(ing.type)} ${ing.count}`
+                                ).join(' + ')}
+                                → ${this.getItemIcon(recipe.result.type)} ${recipe.result.count}
+                            </div>
+                        `;
+
+                        recipeCard.addEventListener('mouseenter', () => {
+                            recipeCard.style.transform = 'scale(1.05)';
+                        });
+
+                        recipeCard.addEventListener('mouseleave', () => {
+                            recipeCard.style.transform = 'scale(1)';
+                        });
+
+                        recipeCard.addEventListener('click', () => {
+                            if (canCraft) {
+                                const success = this.game.craftItem(index);
+                                if (success) {
+                                    this.playSound('craft');
+                                    this.showCraftMessage(recipe.name);
+                                }
+                            } else {
+                                this.showMessage('Need more items! 📦');
+                            }
+                        });
+
+                        craftingDiv.appendChild(recipeCard);
+                    });
+                }
+            }
+
+            showCraftMessage(itemName) {
+                const message = document.createElement('div');
+                message.textContent = `🎉 You made ${itemName}! 🎉`;
+                message.style.position = 'fixed';
+                message.style.top = '50%';
+                message.style.left = '50%';
+                message.style.transform = 'translate(-50%, -50%)';
+                message.style.padding = '30px 50px';
+                message.style.backgroundColor = '#FFD700';
+                message.style.color = '#FF1493';
+                message.style.fontSize = '48px';
+                message.style.fontWeight = 'bold';
+                message.style.borderRadius = '20px';
+                message.style.boxShadow = '0 10px 30px rgba(0,0,0,0.3)';
+                message.style.zIndex = '1000';
+                document.body.appendChild(message);
+
+                setTimeout(() => {
+                    document.body.removeChild(message);
+                }, 2000);
+            }
+
+            showMessage(text) {
+                const message = document.createElement('div');
+                message.textContent = text;
+                message.style.position = 'fixed';
+                message.style.top = '20%';
+                message.style.left = '50%';
+                message.style.transform = 'translateX(-50%)';
+                message.style.padding = '20px 40px';
+                message.style.backgroundColor = '#FF6B6B';
+                message.style.color = '#FFFFFF';
+                message.style.fontSize = '32px';
+                message.style.fontWeight = 'bold';
+                message.style.borderRadius = '15px';
+                message.style.boxShadow = '0 6px 20px rgba(0,0,0,0.3)';
+                message.style.zIndex = '1000';
+                document.body.appendChild(message);
+
+                setTimeout(() => {
+                    document.body.removeChild(message);
+                }, 1500);
+            }
+
+            playSound(type) {
+                try {
+                    const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                    const oscillator = audioContext.createOscillator();
+                    const gainNode = audioContext.createGain();
+
+                    oscillator.connect(gainNode);
+                    gainNode.connect(audioContext.destination);
+
+                    if (type === 'mine') {
+                        oscillator.frequency.value = 400;
+                        gainNode.gain.value = 0.1;
+                        oscillator.start();
+                        oscillator.stop(audioContext.currentTime + 0.1);
+                    } else if (type === 'craft') {
+                        oscillator.frequency.value = 600;
+                        gainNode.gain.value = 0.1;
+                        oscillator.start();
+                        oscillator.stop(audioContext.currentTime + 0.2);
+                    }
+                } catch (e) {
+                    console.log('Audio not available');
+                }
+            }
+
+            gameLoop() {
+                this.handleInput();
+                this.render();
+                this.updateUI();
+                requestAnimationFrame(() => this.gameLoop());
+            }
+        }
+
+        window.startGame = function() {
+            document.getElementById('welcome-screen').classList.add('hidden');
+            document.getElementById('minecraft-game').classList.remove('hidden');
+            new MinecraftGameUI('minecraft-game');
+        };
+    </script>
+</body>
+</html>
