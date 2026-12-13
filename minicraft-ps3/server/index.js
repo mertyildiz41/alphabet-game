@@ -17,9 +17,9 @@ const os = require('os');
 const TCP_PORT = Number(process.env.TCP_PORT || 7777);
 const WS_PORT = Number(process.env.WS_PORT || 8080);
 
-const WORLD_SIZE_X = 64;
+const WORLD_SIZE_X = 256;
 const WORLD_SIZE_Y = 32;
-const WORLD_SIZE_Z = 64;
+const WORLD_SIZE_Z = 256;
 
 let nextPlayerId = 1;
 
@@ -121,8 +121,8 @@ function handleClientLine(player, rawLine) {
 
 function registerPlayer(defaultPlatform, sendLine) {
   const id = nextPlayerId++;
-  const spawnX = 32 + ((id * 3) % 7) - 3;
-  const spawnZ = 32 + ((id * 5) % 7) - 3;
+  const spawnX = Math.floor(WORLD_SIZE_X / 2) + ((id * 3) % 7) - 3;
+  const spawnZ = Math.floor(WORLD_SIZE_Z / 2) + ((id * 5) % 7) - 3;
   const spawnY = 20;
 
   const player = {

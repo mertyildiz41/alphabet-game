@@ -66,7 +66,7 @@ static u32 *g_atlas_mem = NULL;
 static u32 g_atlas_offset = 0;
 
 /* Player state */
-static float g_px = 32.5f, g_py = 20.0f, g_pz = 32.5f;
+static float g_px = 128.5f, g_py = 20.0f, g_pz = 128.5f;
 static float g_vy = 0.0f;
 static float g_yaw = 0.4f, g_pitch = -0.18f;
 static int g_on_ground = 0;

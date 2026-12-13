@@ -46,7 +46,7 @@ static char g_rxbuf[2048];
 static int g_rxlen = 0;
 
 /* Local player state */
-static float g_px = 32.5f, g_py = 20.0f, g_pz = 32.5f;
+static float g_px = 128.5f, g_py = 20.0f, g_pz = 128.5f;
 static float g_vy = 0.0f;
 static float g_yaw = 0.0f, g_pitch = 0.0f;
 static int g_on_ground = 0;
@@ -235,10 +235,16 @@ static void draw_box(float x0, float y0, float z0, float x1, float y1, float z1,
 }
 
 static void render_world(void) {
+    int rdist = 48;
+    int minX = (int)g_px - rdist; if (minX < 0) minX = 0;
+    int maxX = (int)g_px + rdist; if (maxX >= WORLD_SIZE_X) maxX = WORLD_SIZE_X - 1;
+    int minZ = (int)g_pz - rdist; if (minZ < 0) minZ = 0;
+    int maxZ = (int)g_pz + rdist; if (maxZ >= WORLD_SIZE_Z) maxZ = WORLD_SIZE_Z - 1;
+
     glBegin(GL_QUADS);
     for (int y = 0; y < WORLD_SIZE_Y; y++) {
-        for (int z = 0; z < WORLD_SIZE_Z; z++) {
-            for (int x = 0; x < WORLD_SIZE_X; x++) {
+        for (int z = minZ; z <= maxZ; z++) {
+            for (int x = minX; x <= maxX; x++) {
                 uint8_t id = world_get(&g_world, x, y, z);
                 if (id == BLOCK_AIR) continue;
                 float r, g, b;

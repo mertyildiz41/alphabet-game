@@ -3,10 +3,10 @@
 
 #include <stdint.h>
 
-/* Compact world dimensions tuned for PS3 256MB RAM + fast meshing */
-#define WORLD_SIZE_X 64
+/* Expanded 256x256x32 world (16x larger area, 2.0 MB RAM — safe for PS3 256MB) */
+#define WORLD_SIZE_X 256
 #define WORLD_SIZE_Y 32
-#define WORLD_SIZE_Z 64
+#define WORLD_SIZE_Z 256
 #define WORLD_SEA_LEVEL 11
 
 typedef enum {

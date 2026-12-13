@@ -132,7 +132,8 @@
   <script type="module">
     import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.171.0/build/three.module.js';
 
-    const WORLD_X = 64, WORLD_Y = 32, WORLD_Z = 64, SEA_LEVEL = 11;
+    const WORLD_X = 256, WORLD_Y = 32, WORLD_Z = 256, SEA_LEVEL = 11;
+    const CHUNK_SZ = 16, CHUNKS_X = WORLD_X / CHUNK_SZ, CHUNKS_Z = WORLD_Z / CHUNK_SZ, VIEW_CHUNKS = 6;
     const ITEM_PICKAXE = 255;
     const PLAYER_HW = 0.28, PLAYER_H = 1.75;
     const BLOCK = { AIR:0, GRASS:1, DIRT:2, STONE:3, WOOD:4, LEAVES:5, SAND:6, WATER:7, PLANKS:8, BRICK:9, GOLD:10, BEDROCK:11 };
@@ -408,8 +409,8 @@
     // Three.js Scene + High-DPI Retina Renderer
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x87ceeb);
-    scene.fog = new THREE.Fog(0x87ceeb, 42, 130);
-    const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.05, 240);
+    scene.fog = new THREE.Fog(0x87ceeb, 58, 140);
+    const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.05, 260);
     camera.rotation.order = 'YXZ';
     scene.add(camera);
     const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -433,12 +434,12 @@
 
     const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.88 });
     const clouds = [];
-    for (let i = 0; i < 14; i++) {
-      const w = 6 + ((i * 5) % 9), d = 4 + ((i * 7) % 7);
+    for (let i = 0; i < 44; i++) {
+      const w = 8 + ((i * 5) % 12), d = 5 + ((i * 7) % 9);
       const m = new THREE.Mesh(new THREE.BoxGeometry(w, 1.4, d), cloudMat);
-      m.position.set(((i * 19) % 88) - 12, 37 + (i % 3) * 1.2, ((i * 29) % 88) - 12);
+      m.position.set(((i * 37) % (WORLD_X + 24)) - 12, 38 + (i % 3) * 1.4, ((i * 53) % (WORLD_Z + 24)) - 12);
       scene.add(m);
-      clouds.push({ mesh: m, speed: 0.7 + (i % 4) * 0.2 });
+      clouds.push({ mesh: m, speed: 0.7 + (i % 4) * 0.25 });
     }
 
     // First-person 3D Pickaxe & Textured Held Block attached to camera
@@ -559,17 +560,28 @@
       map: atlasTex, vertexColors: true, transparent: true, opacity: 0.78, side: THREE.DoubleSide, depthWrite: false,
     });
 
-    let opaqueMesh = null, waterMesh = null;
-    function rebuildWorldMesh() {
-      if (opaqueMesh) { scene.remove(opaqueMesh); opaqueMesh.geometry.dispose(); opaqueMesh = null; }
-      if (waterMesh)  { scene.remove(waterMesh);  waterMesh.geometry.dispose();  waterMesh = null; }
+    const chunks = Array.from({ length: CHUNKS_X * CHUNKS_Z }, (_, i) => ({
+      cx: i % CHUNKS_X,
+      cz: Math.floor(i / CHUNKS_X),
+      opaqueMesh: null,
+      waterMesh: null,
+      dirty: true,
+      built: false,
+    }));
+    const getChunk = (cx, cz) => (cx < 0 || cx >= CHUNKS_X || cz < 0 || cz >= CHUNKS_Z) ? null : chunks[cx + cz * CHUNKS_X];
+
+    function buildChunkMesh(ch) {
+      if (ch.opaqueMesh) { scene.remove(ch.opaqueMesh); ch.opaqueMesh.geometry.dispose(); ch.opaqueMesh = null; }
+      if (ch.waterMesh)  { scene.remove(ch.waterMesh);  ch.waterMesh.geometry.dispose();  ch.waterMesh = null; }
 
       const op = { pos: [], uv: [], col: [], ind: [], vi: 0 };
       const wt = { pos: [], uv: [], col: [], ind: [], vi: 0 };
+      const x0 = ch.cx * CHUNK_SZ, x1 = Math.min(WORLD_X, x0 + CHUNK_SZ);
+      const z0 = ch.cz * CHUNK_SZ, z1 = Math.min(WORLD_Z, z0 + CHUNK_SZ);
 
       for (let y = 0; y < WORLD_Y; y++) {
-        for (let z = 0; z < WORLD_Z; z++) {
-          for (let x = 0; x < WORLD_X; x++) {
+        for (let z = z0; z < z1; z++) {
+          for (let x = x0; x < x1; x++) {
             const id = getBlock(x, y, z);
             if (!id) continue;
             const isWater = id === BLOCK.WATER;
@@ -609,12 +621,46 @@
         return new THREE.Mesh(geo, mat);
       };
 
-      opaqueMesh = makeMesh(op, opaqueMat);
-      if (opaqueMesh) scene.add(opaqueMesh);
-      waterMesh = makeMesh(wt, waterMat);
-      if (waterMesh) { waterMesh.renderOrder = 2; scene.add(waterMesh); }
+      ch.opaqueMesh = makeMesh(op, opaqueMat);
+      if (ch.opaqueMesh) scene.add(ch.opaqueMesh);
+      ch.waterMesh = makeMesh(wt, waterMat);
+      if (ch.waterMesh) { ch.waterMesh.renderOrder = 2; scene.add(ch.waterMesh); }
+      ch.dirty = false;
+      ch.built = true;
     }
-    rebuildWorldMesh();
+
+    function markChunkDirtyForBlock(bx, bz, immediate = false) {
+      const cx = Math.floor(bx / CHUNK_SZ), cz = Math.floor(bz / CHUNK_SZ);
+      const list = [getChunk(cx, cz)];
+      if (bx % CHUNK_SZ === 0) list.push(getChunk(cx - 1, cz));
+      if (bx % CHUNK_SZ === CHUNK_SZ - 1) list.push(getChunk(cx + 1, cz));
+      if (bz % CHUNK_SZ === 0) list.push(getChunk(cx, cz - 1));
+      if (bz % CHUNK_SZ === CHUNK_SZ - 1) list.push(getChunk(cx, cz + 1));
+      for (const ch of list) {
+        if (!ch) continue;
+        ch.dirty = true;
+        if (immediate && ch.built) buildChunkMesh(ch);
+      }
+    }
+
+    function updateChunks(playerX, playerZ, budget = 3) {
+      const pcx = Math.floor(playerX / CHUNK_SZ), pcz = Math.floor(playerZ / CHUNK_SZ);
+      const pending = [];
+      for (const ch of chunks) {
+        const dx = ch.cx - pcx, dz = ch.cz - pcz;
+        const d2 = dx * dx + dz * dz;
+        const inView = Math.abs(dx) <= VIEW_CHUNKS && Math.abs(dz) <= VIEW_CHUNKS;
+        if (ch.opaqueMesh) ch.opaqueMesh.visible = inView;
+        if (ch.waterMesh) ch.waterMesh.visible = inView;
+        if (inView && ch.dirty) pending.push({ ch, d2 });
+      }
+      if (pending.length) {
+        pending.sort((a, b) => a.d2 - b.d2);
+        const count = Math.min(budget, pending.length);
+        for (let i = 0; i < count; i++) buildChunkMesh(pending[i].ch);
+      }
+    }
+    updateChunks(WORLD_X / 2, WORLD_Z / 2, 49);
 
     // -------------------------------------------------------------------------
     // Minecraft-Style Pixel-Art Skinned & Animated 3D Characters
@@ -985,8 +1031,9 @@
             const entry = remotes.get(Number(p[1]));
             if (entry) { scene.remove(entry.ch.root); remotes.delete(Number(p[1])); }
           } else if (p[0] === 'BLOCK') {
-            setBlock(Number(p[1]), Number(p[2]), Number(p[3]), Number(p[4]));
-            rebuildWorldMesh();
+            const bx = Number(p[1]), by = Number(p[2]), bz = Number(p[3]), bid = Number(p[4]);
+            setBlock(bx, by, bz, bid);
+            markChunkDirtyForBlock(bx, bz, false);
           } else if (p[0] === 'CHAT' && p.length >= 4) {
             const plat = p[1], name = p[2];
             const msgStart = trimmed.indexOf(name) + name.length + 1;
@@ -1123,7 +1170,7 @@
     }
 
     // Player Controls
-    let px = 32.5, py = findSpawnY(32, 32), pz = 32.5, vy = 0, yaw = 0.4, pitch = -0.18, onGround = false, fly = false;
+    let px = WORLD_X / 2 + 0.5, py = findSpawnY(WORLD_X / 2, WORLD_Z / 2), pz = WORLD_Z / 2 + 0.5, vy = 0, yaw = 0.4, pitch = -0.18, onGround = false, fly = false;
     let swingTimer = 0, walkBob = 0;
     const keys = {};
 
@@ -1183,7 +1230,7 @@
             setBlock(hit.bx, hit.by, hit.bz, 0);
             spawnBreakParticles(hit.bx, hit.by, hit.bz, mined);
             invCounts[mined] = Math.min(99, (invCounts[mined] || 0) + 1);
-            rebuildWorldMesh();
+            markChunkDirtyForBlock(hit.bx, hit.bz, true);
             renderHotbar();
             sendLine(`BLOCK ${hit.bx} ${hit.by} ${hit.bz} 0`);
           }
@@ -1202,7 +1249,7 @@
           setBlock(hit.lx, hit.ly, hit.lz, bid);
           invCounts[bid]--;
           swingTimer = 0.18;
-          rebuildWorldMesh();
+          markChunkDirtyForBlock(hit.lx, hit.lz, true);
           renderHotbar();
           sendLine(`BLOCK ${hit.lx} ${hit.ly} ${hit.lz} ${bid}`);
         }
@@ -1266,8 +1313,8 @@
         const fwd = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0);
         const str = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
         const spd = fly ? 10 : 5.2;
-        const nx = px + (Math.sin(yaw) * fwd + Math.cos(yaw) * str) * spd * dt;
-        const nz = pz + (-Math.cos(yaw) * fwd + Math.sin(yaw) * str) * spd * dt;
+        const nx = Math.max(1.0, Math.min(WORLD_X - 1.0, px + (Math.sin(yaw) * fwd + Math.cos(yaw) * str) * spd * dt));
+        const nz = Math.max(1.0, Math.min(WORLD_Z - 1.0, pz + (-Math.cos(yaw) * fwd + Math.sin(yaw) * str) * spd * dt));
         if (!playerCollides(nx, py, pz)) px = nx;
         if (!playerCollides(px, py, nz)) pz = nz;
 
@@ -1286,10 +1333,14 @@
         }
       }
 
-      // Drift clouds
+      // Stream visible chunks around player & keep sun in sky
+      updateChunks(px, pz, 3);
+      sunMesh.position.set(px + 95, 88, pz - 70);
+
+      // Drift clouds across 256x256 world
       for (const c of clouds) {
         c.mesh.position.x += c.speed * dt;
-        if (c.mesh.position.x > 80) c.mesh.position.x = -16;
+        if (c.mesh.position.x > WORLD_X + 20) c.mesh.position.x = -20;
       }
 
       // Update break particles
