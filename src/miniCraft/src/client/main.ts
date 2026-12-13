@@ -17,13 +17,14 @@ const game = new Game(canvasContainer);
 // so a tap on a touch control must never trigger pointer lock (it would
 // both fail and capture subsequent taps).
 window.addEventListener('pointerdown', (e) => {
-  if (e.pointerType === 'mouse' && document.pointerLockElement !== document.body) {
-    try {
-      const result = document.body.requestPointerLock() as unknown as Promise<void> | undefined;
-      if (result && typeof result.catch === 'function') result.catch(() => { /* lock refused */ });
-    } catch {
-      /* pointer lock unavailable */
-    }
+  if (e.pointerType !== 'mouse' || document.pointerLockElement === document.body) return;
+  const target = e.target as HTMLElement | null;
+  if (target && target.closest('.craft-overlay, .hotbar, .hud-interactive')) return;
+  try {
+    const result = document.body.requestPointerLock() as unknown as Promise<void> | undefined;
+    if (result && typeof result.catch === 'function') result.catch(() => { /* lock refused */ });
+  } catch {
+    /* pointer lock unavailable */
   }
 });
 

@@ -1,5 +1,10 @@
 /node_modules
 /src/numberBlock/node_modules
-/src/numberBlock/dist
-src/numberBlock/package-lock.json
-src/miniCraft/package-lock.json
+/src/numberBlock/package-lock.json
+/src/miniCraft/package-lock.json
+
+/src/miniCraft/node_modules
+/minicraft-ps3/ps3/build/
+/minicraft-ps3/pc/minicraft_pc
+*.o
+*.d

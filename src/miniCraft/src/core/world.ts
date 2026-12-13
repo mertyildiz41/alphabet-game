@@ -2,7 +2,14 @@
 
 import { CHUNK_SIZE, CHUNK_HEIGHT, SEA_LEVEL, BLOCK_IDS } from './constants.js';
 import { Chunk } from './chunk.js';
-import { fbm2D } from './noise.js';
+import { fbm2D, noise2D, noise3D } from './noise.js';
+
+/** Fast deterministic hash in [0, 1) for tree placement and height. */
+function hash2D(x: number, z: number): number {
+  let h = (x * 374761393 + z * 668265263) ^ 0x5bf03635;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
 
 /**
  * Generates terrain for a single chunk column. This function is
@@ -19,79 +26,128 @@ export function generateChunk(cx: number, cz: number): Chunk {
       const wx = baseX + bx;
       const wz = baseZ + bz;
 
-      // Terrain height using fractal noise
-      const heightNoise = fbm2D(wx, wz, 5, 0.5);
-      const terrainHeight = Math.floor(30 + heightNoise * 60); // range ~30-90
+      // Rolling hills + occasional dramatic peaks
+      const baseNoise = fbm2D(wx, wz, 5, 0.5);
+      const ridgeNoise = fbm2D(wx + 500, wz - 500, 3, 0.45);
+      const hillBoost = ridgeNoise > 0.62 ? (ridgeNoise - 0.62) * 55 : 0;
+      const terrainHeight = Math.min(
+        CHUNK_HEIGHT - 12,
+        Math.max(8, Math.floor(44 + baseNoise * 38 + hillBoost))
+      );
 
-      // Caves using 3D noise would go here; skipping for simplicity
+      // Biome warmth for occasional sandy regions
+      const biomeNoise = noise2D(wx + 1234, wz + 5678, 0.004);
+      const isDesert = biomeNoise > 0.72;
+      const isBeach = terrainHeight >= SEA_LEVEL - 2 && terrainHeight <= SEA_LEVEL + 2;
+      const isUnderwater = terrainHeight < SEA_LEVEL;
 
       for (let y = 0; y < CHUNK_HEIGHT; y++) {
-        if (y > terrainHeight) {
-          // Air above terrain
-          chunk.setBlock(bx, y, bz, BLOCK_IDS.AIR);
+        if (y === 0 || (y <= 2 && hash2D(wx + y * 31, wz - y * 17) < 0.6)) {
+          chunk.setBlock(bx, y, bz, BLOCK_IDS.BEDROCK);
+        } else if (y > terrainHeight) {
+          if (y <= SEA_LEVEL) {
+            chunk.setBlock(bx, y, bz, BLOCK_IDS.WATER);
+          } else {
+            chunk.setBlock(bx, y, bz, BLOCK_IDS.AIR);
+          }
         } else if (y === terrainHeight) {
-          // Surface block
-          chunk.setBlock(bx, y, bz, BLOCK_IDS.GRASS);
+          if (isUnderwater) {
+            // Underwater floor: mix of sand and clay
+            const clayNoise = noise2D(wx, wz, 0.08);
+            chunk.setBlock(bx, y, bz, clayNoise > 0.65 ? BLOCK_IDS.CLAY : BLOCK_IDS.SAND);
+          } else if (isDesert || isBeach) {
+            chunk.setBlock(bx, y, bz, BLOCK_IDS.SAND);
+          } else if (terrainHeight >= 86) {
+            chunk.setBlock(bx, y, bz, BLOCK_IDS.STONE);
+          } else {
+            chunk.setBlock(bx, y, bz, BLOCK_IDS.GRASS);
+          }
         } else if (y > terrainHeight - 4) {
-          // Dirt layer
-          chunk.setBlock(bx, y, bz, BLOCK_IDS.DIRT);
-        } else if (y > 2) {
-          // Stone with ore veins
-          const oreNoise = fbm2D(wx, wz, 7, 0.4);
-          if (oreNoise > 0.85) {
+          if (isDesert || isBeach || isUnderwater) {
+            chunk.setBlock(bx, y, bz, BLOCK_IDS.SAND);
+          } else if (terrainHeight >= 86) {
+            chunk.setBlock(bx, y, bz, BLOCK_IDS.STONE);
+          } else {
+            chunk.setBlock(bx, y, bz, BLOCK_IDS.DIRT);
+          }
+        } else {
+          // Underground stone + 3D ore pockets by depth
+          const ore = noise3D(wx, y, wz, 0.14);
+          if (y < 22 && ore > 0.86) {
             chunk.setBlock(bx, y, bz, BLOCK_IDS.DIAMOND_ORE);
-          } else if (oreNoise > 0.75) {
+          } else if (y < 36 && ore > 0.82) {
             chunk.setBlock(bx, y, bz, BLOCK_IDS.GOLD_ORE);
-          } else if (oreNoise > 0.65) {
+          } else if (y < 54 && ore > 0.78) {
             chunk.setBlock(bx, y, bz, BLOCK_IDS.IRON_ORE);
-          } else if (oreNoise > 0.55) {
+          } else if (y < 64 && ore > 0.74) {
             chunk.setBlock(bx, y, bz, BLOCK_IDS.COAL_ORE);
           } else {
             chunk.setBlock(bx, y, bz, BLOCK_IDS.STONE);
           }
-        } else {
-          // Bedrock at bottom
-          chunk.setBlock(bx, y, bz, BLOCK_IDS.BEDROCK);
         }
-      }
-
-      // Sand beaches near water
-      if (terrainHeight >= SEA_LEVEL - 2 && terrainHeight <= SEA_LEVEL + 2) {
-        chunk.setBlock(bx, terrainHeight, bz, BLOCK_IDS.SAND);
       }
     }
   }
 
-  // Simple tree generation (rare)
-  const treeNoise = fbm2D(baseX, baseZ, 3, 0.5);
-  if (treeNoise > 0.88) {
-    generateTree(chunk, baseX, baseZ);
+  // Deterministic trees & cacti (kept 2 blocks inside chunk edges so canopies stay in-chunk)
+  for (let bx = 2; bx < CHUNK_SIZE - 2; bx += 3) {
+    for (let bz = 2; bz < CHUNK_SIZE - 2; bz += 3) {
+      const wx = baseX + bx;
+      const wz = baseZ + bz;
+      const roll = hash2D(wx, wz);
+      const groundY = findGroundY(chunk, bx, bz);
+      if (groundY <= SEA_LEVEL + 1 || groundY >= CHUNK_HEIGHT - 10) continue;
+
+      const surface = chunk.getBlock(bx, groundY, bz);
+      if (surface === BLOCK_IDS.GRASS && roll > 0.84) {
+        const trunkHeight = 4 + Math.floor(hash2D(wx + 99, wz + 99) * 3); // 4..6
+        placeTree(chunk, bx, groundY, bz, trunkHeight);
+      } else if (surface === BLOCK_IDS.SAND && groundY > SEA_LEVEL + 2 && roll > 0.94) {
+        const cactusHeight = 2 + Math.floor(hash2D(wx + 55, wz + 55) * 2); // 2..3
+        for (let i = 1; i <= cactusHeight; i++) {
+          chunk.setBlock(bx, groundY + i, bz, BLOCK_IDS.CACTUS);
+        }
+      }
+    }
   }
 
   return chunk;
 }
 
-function generateTree(chunk: Chunk, _cx: number, _cz: number): void {
-  const trunkX = 8; // center-ish
-  const trunkZ = 8;
-  const groundY = findGroundY(chunk, trunkX, trunkZ);
-  if (groundY < 0) return;
-
-  const trunkHeight = 4 + Math.floor(Math.random() * 3);
-
+function placeTree(
+  chunk: Chunk,
+  trunkX: number,
+  groundY: number,
+  trunkZ: number,
+  trunkHeight: number,
+): void {
   // Trunk
-  for (let i = 0; i < trunkHeight; i++) {
-    chunk.setBlock(trunkX, groundY + 1 + i, trunkZ, BLOCK_IDS.WOOD_LOG);
+  for (let i = 1; i <= trunkHeight; i++) {
+    chunk.setBlock(trunkX, groundY + i, trunkZ, BLOCK_IDS.WOOD_LOG);
   }
 
-  // Leaves
+  // Lush layered canopy
   const leafStart = groundY + trunkHeight - 1;
-  for (let y = 0; y < 3; y++) {
-    for (let dx = -2; dx <= 2; dx++) {
-      for (let dz = -2; dz <= 2; dz++) {
-        if (Math.abs(dx) + Math.abs(dz) + y > 3) continue;
-        if (dx === 0 && dz === 0 && y < 2) continue; // skip trunk spots
-        chunk.setBlock(trunkX + dx, leafStart + y, trunkZ + dz, BLOCK_IDS.LEAVES);
+  for (let dy = 0; dy <= 3; dy++) {
+    const radius = dy === 3 ? 1 : 2;
+    for (let dx = -radius; dx <= radius; dx++) {
+      for (let dz = -radius; dz <= radius; dz++) {
+        // Round off corners for a natural silhouette
+        if (Math.abs(dx) === radius && Math.abs(dz) === radius && (dy === 0 || dy >= 2)) {
+          continue;
+        }
+        if (dx === 0 && dz === 0 && dy < 2) continue;
+        const lx = trunkX + dx;
+        const ly = leafStart + dy;
+        const lz = trunkZ + dz;
+        if (
+          lx >= 0 && lx < CHUNK_SIZE &&
+          lz >= 0 && lz < CHUNK_SIZE &&
+          ly >= 0 && ly < CHUNK_HEIGHT &&
+          chunk.getBlock(lx, ly, lz) === BLOCK_IDS.AIR
+        ) {
+          chunk.setBlock(lx, ly, lz, BLOCK_IDS.LEAVES);
+        }
       }
     }
   }
@@ -99,7 +155,8 @@ function generateTree(chunk: Chunk, _cx: number, _cz: number): void {
 
 function findGroundY(chunk: Chunk, bx: number, bz: number): number {
   for (let y = CHUNK_HEIGHT - 1; y >= 0; y--) {
-    if (chunk.getBlock(bx, y, bz) !== 0) return y;
+    const b = chunk.getBlock(bx, y, bz);
+    if (b !== BLOCK_IDS.AIR && b !== BLOCK_IDS.WATER) return y;
   }
   return -1;
 }

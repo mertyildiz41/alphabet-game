@@ -46,6 +46,24 @@ export const RECIPES: Recipe[] = [
     outputCount: 4,
     ingredients: [{ blockId: BLOCK_IDS.CLAY, count: 4 }],
   },
+  {
+    output: BLOCK_IDS.BOOKSHELF,
+    outputCount: 1,
+    ingredients: [{ blockId: BLOCK_IDS.WOOD_PLANKS, count: 6 }],
+  },
+  {
+    output: BLOCK_IDS.GLOWSTONE,
+    outputCount: 2,
+    ingredients: [
+      { blockId: BLOCK_IDS.SAND, count: 2 },
+      { blockId: BLOCK_IDS.COAL_ORE, count: 1 },
+    ],
+  },
+  {
+    output: BLOCK_IDS.WOOL,
+    outputCount: 2,
+    ingredients: [{ blockId: BLOCK_IDS.LEAVES, count: 4 }],
+  },
 ];
 
 /** Can the inventory satisfy every ingredient of this recipe? */

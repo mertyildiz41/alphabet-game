@@ -1,0 +1,9 @@
+{
+  "name": "minicraft-ps3-server",
+  "version": "1.0.0",
+  "description": "Zero-dependency Node.js cross-play bridge server for PS3 Native, PC Native, and Web MiniCraft",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  }
+}

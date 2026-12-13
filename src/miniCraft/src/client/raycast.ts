@@ -2,7 +2,7 @@
 // Uses a DDA traversal. The reported `face` is the face of the hit block
 // that the ray ENTERED through (so placement can offset outward from it).
 
-import { CHUNK_HEIGHT } from '../core/constants.js';
+import { CHUNK_HEIGHT, isSolidBlock } from '../core/constants.js';
 import type { Vec3 } from '../core/vector.js';
 import { normalize } from '../core/vector.js';
 
@@ -59,7 +59,7 @@ export function raycast(
   for (let i = 0; i < MAX_STEPS; i++) {
     if (y >= 0 && y < CHUNK_HEIGHT) {
       const blockId = getBlock(x, y, z);
-      if (blockId !== 0) {
+      if (isSolidBlock(blockId)) {
         let face = lastFace;
         if (face === null) {
           // Origin cell is solid (rare): fall back to the nearest exit face.

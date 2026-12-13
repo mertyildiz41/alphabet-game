@@ -85,7 +85,7 @@ export class InputManager {
       this.keys.set(code, true);
       this.updateState();
 
-      if (e.key === 'e') this.onInventory?.();
+      if (key === 'e') this.onInventory?.();
       if (e.key >= '1' && e.key <= '9') {
         this._currentSlot = parseInt(e.key) - 1;
         this.onSlotChange?.(this._currentSlot);
@@ -217,17 +217,18 @@ export class InputManager {
     layer.appendChild(base);
     this.joyThumbEl = thumb;
 
-    // Action buttons - clean layout:
-    // Bottom row: Break (left, near joystick) / Place (right)
-    // Right column: Jump (top) / Run (middle) / Down (bottom)
-    const breakBtn = this.makeButton('Break', 104, 108, 60);
-    const placeBtn = this.makeButton('Place', 24, 108, 60);
+    // Action buttons - non-overlapping layout:
+    // Left cluster (actions): Break / Place / Craft
+    // Right column (movement): Jump (top) / Run (middle) / Down (bottom)
+    const breakBtn = this.makeButton('Break', 176, 92, 60);
+    const placeBtn = this.makeButton('Place', 104, 92, 60);
+    const craftBtn = this.makeButton('Craft', 104, 164, 52);
 
-    const jumpBtn = this.makeButton('Jump', 24, 182, 72);
-    const runBtn = this.makeButton('Run', 24, 114, 66);
-    const downBtn = this.makeButton('Down', 24, 48, 60);
+    const jumpBtn = this.makeButton('Jump', 20, 184, 68);
+    const runBtn = this.makeButton('Run', 24, 112, 58);
+    const downBtn = this.makeButton('Down', 24, 44, 56);
 
-    for (const btn of [breakBtn, placeBtn, jumpBtn, downBtn, runBtn]) {
+    for (const btn of [breakBtn, placeBtn, craftBtn, jumpBtn, downBtn, runBtn]) {
       btn.style.pointerEvents = 'auto';
       layer.appendChild(btn);
     }
@@ -235,6 +236,7 @@ export class InputManager {
     // Wire buttons.
     tap(breakBtn, () => this.onBreak?.());
     tap(placeBtn, () => this.onPlace?.());
+    tap(craftBtn, () => this.onInventory?.());
 
     // Jump: held state (fly-up) + edge (walk jump).
     hold(jumpBtn,

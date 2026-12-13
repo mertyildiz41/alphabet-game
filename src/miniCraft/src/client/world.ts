@@ -6,13 +6,61 @@ import { CHUNK_SIZE, CHUNK_HEIGHT } from '../core/constants.js';
 import type { Chunk } from '../core/chunk.js';
 import { buildChunkMesh } from './mesh-builder.js';
 
+const STORAGE_KEY = 'minicraft_edits_v1';
+
 export class ClientWorld {
   private chunks = new CoreChunkMap();
-  private meshes: Map<string, THREE.Mesh> = new Map();
+  private meshes: Map<string, THREE.Group> = new Map();
+  private savedEdits: Map<string, number> = new Map();
   private scene: THREE.Scene;
 
   constructor(scene: THREE.Scene) {
     this.scene = scene;
+    this.loadSavedEdits();
+  }
+
+  private loadSavedEdits(): void {
+    try {
+      if (typeof localStorage === 'undefined') return;
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as Record<string, number>;
+      for (const [k, v] of Object.entries(parsed)) {
+        if (typeof v === 'number') this.savedEdits.set(k, v);
+      }
+    } catch {
+      /* ignore corrupted storage */
+    }
+  }
+
+  private persistEdits(): void {
+    try {
+      if (typeof localStorage === 'undefined') return;
+      const obj: Record<string, number> = {};
+      for (const [k, v] of this.savedEdits.entries()) {
+        obj[k] = v;
+      }
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(obj));
+    } catch {
+      /* storage full or unavailable */
+    }
+  }
+
+  /** Clear locally saved edits and regenerate currently loaded chunks. */
+  resetSavedEdits(): void {
+    this.savedEdits.clear();
+    try {
+      if (typeof localStorage !== 'undefined') localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      /* ignore */
+    }
+    const positions = this.chunks.getLoadedPositions();
+    for (const [cx, cz] of positions) {
+      this.chunks.set(cx, cz, generateChunk(cx, cz));
+    }
+    for (const [cx, cz] of positions) {
+      this.rebuildChunk(cx, cz);
+    }
   }
 
   getChunk(cx: number, cz: number): Chunk | undefined {
@@ -37,6 +85,19 @@ export class ClientWorld {
   loadChunk(cx: number, cz: number): void {
     if (this.chunks.has(cx, cz)) return;
     const chunk = generateChunk(cx, cz);
+    // Re-apply any saved player block edits belonging to this chunk
+    if (this.savedEdits.size > 0) {
+      const minX = cx * CHUNK_SIZE;
+      const maxX = minX + CHUNK_SIZE;
+      const minZ = cz * CHUNK_SIZE;
+      const maxZ = minZ + CHUNK_SIZE;
+      for (const [k, blockId] of this.savedEdits.entries()) {
+        const [wx, wy, wz] = k.split(',').map(Number);
+        if (wx >= minX && wx < maxX && wz >= minZ && wz < maxZ && wy >= 0 && wy < CHUNK_HEIGHT) {
+          chunk.setBlock(wx - minX, wy, wz - minZ, blockId);
+        }
+      }
+    }
     this.chunks.set(cx, cz, chunk);
     this.buildMesh(cx, cz, chunk);
 
@@ -111,7 +172,7 @@ export class ClientWorld {
     this.buildMesh(cx, cz, chunk);
   }
 
-  setBlock(x: number, y: number, z: number, blockId: number): void {
+  setBlock(x: number, y: number, z: number, blockId: number, persist = true): void {
     if (y < 0 || y >= CHUNK_HEIGHT) return;
     const cx = Math.floor(x / CHUNK_SIZE);
     const cz = Math.floor(z / CHUNK_SIZE);
@@ -120,6 +181,10 @@ export class ClientWorld {
     const chunk = this.chunks.get(cx, cz);
     if (!chunk) return;
     chunk.setBlock(bx, y, bz, blockId);
+    if (persist) {
+      this.savedEdits.set(`${x},${y},${z}`, blockId);
+      this.persistEdits();
+    }
     this.rebuildChunk(cx, cz);
 
     // A border edit may expose/occlude faces in the neighboring chunk.
@@ -138,15 +203,15 @@ export class ClientWorld {
 
   private removeMesh(cx: number, cz: number): void {
     const key = this.key(cx, cz);
-    const mesh = this.meshes.get(key);
-    if (mesh) {
-      this.scene.remove(mesh);
-      mesh.geometry.dispose();
-      if (Array.isArray(mesh.material)) {
-        mesh.material.forEach((m: THREE.Material) => m.dispose());
-      } else {
-        mesh.material.dispose();
-      }
+    const group = this.meshes.get(key);
+    if (group) {
+      this.scene.remove(group);
+      // Dispose per-chunk geometries; materials are shared via TextureAtlas.
+      group.traverse((obj) => {
+        if (obj instanceof THREE.Mesh) {
+          obj.geometry.dispose();
+        }
+      });
       this.meshes.delete(key);
     }
   }

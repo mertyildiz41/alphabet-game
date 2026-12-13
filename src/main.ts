@@ -10,6 +10,7 @@ const alphabetArrowGameBox = document.getElementById('alphabet-arrow-game'); // 
 const minecraftKidsGameBox = document.getElementById('minecraft-kids-game'); // Minecraft-like game box
 const numberblockGameBox = document.getElementById('numberblock-game'); // NumberBlocks math game
 const minicraftGameBox = document.getElementById('minicraft-game'); // MiniCraft 3D voxel game
+const minicraftPs3GameBox = document.getElementById('minicraft-ps3-game'); // MiniCraft Cross-Play (Web + PC + PS3)
 
 const alphabetGameContainer = document.getElementById('game-container');
 const snakeGameContainer = document.getElementById('snake-game-container');
@@ -139,6 +140,13 @@ if (minicraftGameBox && landingPage) {
     minicraftGameBox.addEventListener('click', () => {
         // Open the MiniCraft 3D voxel game in a new page
         window.location.href = 'src/miniCraft/dist/client/index.html';
+    });
+}
+
+if (minicraftPs3GameBox && landingPage) {
+    minicraftPs3GameBox.addEventListener('click', () => {
+        // Open the MiniCraft Cross-Play (Web + PC + PS3) game
+        window.location.href = 'minicraft-ps3/web/index.html';
     });
 }
 
