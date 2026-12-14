@@ -51,6 +51,10 @@ function broadcast(line, excludeId = -1) {
   }
 }
 
+function formatPlayerLine(p) {
+  return `PLAYER ${p.id} ${p.platform} ${p.x.toFixed(2)} ${p.y.toFixed(2)} ${p.z.toFixed(2)} ${p.yaw.toFixed(3)} ${p.pitch.toFixed(3)} ${p.walk.toFixed(2)} ${p.swing.toFixed(2)} ${p.held} ${p.flags}`;
+}
+
 function handleClientLine(player, rawLine) {
   const line = rawLine.trim();
   if (!line) return;
@@ -63,10 +67,7 @@ function handleClientLine(player, rawLine) {
     player.platform = platform;
     player.name = name;
     console.log(`[+] Player #${player.id} joined (${platform} / ${name}) — total: ${players.size}`);
-    broadcast(
-      `PLAYER ${player.id} ${player.platform} ${player.x.toFixed(2)} ${player.y.toFixed(2)} ${player.z.toFixed(2)} ${player.yaw.toFixed(3)} ${player.pitch.toFixed(3)}`,
-      player.id
-    );
+    broadcast(formatPlayerLine(player), player.id);
     pushChat(`CHAT SYS Server ${player.name} (${player.platform}) joined`);
     return;
   }
@@ -90,15 +91,20 @@ function handleClientLine(player, rawLine) {
     const yaw = parseFloat(parts[4]);
     const pitch = parseFloat(parts[5]);
     if (![x, y, z, yaw, pitch].every(Number.isFinite)) return;
+    const walk = parts.length >= 7 ? parseFloat(parts[6]) : player.walk;
+    const swing = parts.length >= 8 ? parseFloat(parts[7]) : 0;
+    const held = parts.length >= 9 ? parseInt(parts[8], 10) : player.held;
+    const flags = parts.length >= 10 ? parseInt(parts[9], 10) : 0;
     player.x = x;
     player.y = y;
     player.z = z;
     player.yaw = yaw;
     player.pitch = pitch;
-    broadcast(
-      `PLAYER ${player.id} ${player.platform} ${x.toFixed(2)} ${y.toFixed(2)} ${z.toFixed(2)} ${yaw.toFixed(3)} ${pitch.toFixed(3)}`,
-      player.id
-    );
+    if (Number.isFinite(walk)) player.walk = walk;
+    if (Number.isFinite(swing)) player.swing = Math.max(0, Math.min(1, swing));
+    if (Number.isInteger(held)) player.held = held;
+    if (Number.isInteger(flags)) player.flags = flags;
+    broadcast(formatPlayerLine(player), player.id);
     return;
   }
 
@@ -134,6 +140,10 @@ function registerPlayer(defaultPlatform, sendLine) {
     z: spawnZ,
     yaw: 0,
     pitch: 0,
+    walk: 0,
+    swing: 0,
+    held: 255,
+    flags: 0,
     sendLine,
   };
   players.set(id, player);
@@ -142,9 +152,7 @@ function registerPlayer(defaultPlatform, sendLine) {
   sendLine(`WELCOME ${id} ${spawnX.toFixed(2)} ${spawnY.toFixed(2)} ${spawnZ.toFixed(2)}`);
   for (const [otherId, other] of players.entries()) {
     if (otherId === id) continue;
-    sendLine(
-      `PLAYER ${other.id} ${other.platform} ${other.x.toFixed(2)} ${other.y.toFixed(2)} ${other.z.toFixed(2)} ${other.yaw.toFixed(3)} ${other.pitch.toFixed(3)}`
-    );
+    sendLine(formatPlayerLine(other));
   }
   for (const edit of blockEdits.values()) {
     sendLine(`BLOCK ${edit.x} ${edit.y} ${edit.z} ${edit.blockId}`);

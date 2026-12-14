@@ -24,7 +24,8 @@
 #include "../../common/protocol.h"
 
 #define PI_F 3.14159265358979f
-#define RENDER_DIST 44
+#define RENDER_DIST 84
+#define MAX_WORLD_QUADS 14000
 #define ATLAS_W 256
 #define ATLAS_H 256
 #define TILE_SZ 16
@@ -75,6 +76,7 @@ static int g_third_person = 0;
 static int g_running = 1;
 static float g_walk_bob = 0.0f;
 static float g_swing_timer = 0.0f;
+static int g_is_moving = 0;
 
 /* Inventory & Hotbar (Slot 0 = Hammer, Slots 1..8 = Blocks) */
 static int g_hotbar_idx = 0; /* Start holding Hammer */
@@ -511,15 +513,26 @@ static void net_handle_line(const char *line) {
             g_py = (float)world_find_spawn_y(&g_world, (int)sx, (int)sz);
         }
     } else if (strncmp(line, "PLAYER ", 7) == 0) {
-        int id = 0;
+        int id = 0, held = ITEM_PICKAXE, flags = 0;
         char plat[8] = "PC";
-        float x = 0, y = 0, z = 0, yaw = 0, pitch = 0;
-        if (sscanf(line + 7, "%d %7s %f %f %f %f %f", &id, plat, &x, &y, &z, &yaw, &pitch) == 7) {
+        float x = 0, y = 0, z = 0, yaw = 0, pitch = 0, walk = 0, swing = 0;
+        int n = sscanf(line + 7, "%d %7s %f %f %f %f %f %f %f %d %d",
+                       &id, plat, &x, &y, &z, &yaw, &pitch, &walk, &swing, &held, &flags);
+        if (n >= 7) {
             RemotePlayer *rp = find_or_alloc_remote(id);
             if (rp) {
                 int idx = (int)(rp - g_remotes);
                 float dx = x - rp->x, dz = z - rp->z;
-                if (dx * dx + dz * dz > 0.0004f) g_remote_walk[idx] += 0.45f;
+                if (n >= 8) {
+                    rp->walk_phase = walk;
+                    g_remote_walk[idx] = walk;
+                } else if (dx * dx + dz * dz > 0.0004f) {
+                    g_remote_walk[idx] += 0.45f;
+                    rp->walk_phase = g_remote_walk[idx];
+                }
+                rp->swing = (n >= 9) ? swing : 0.0f;
+                rp->held_item = (n >= 10) ? held : ITEM_PICKAXE;
+                rp->flags = (n >= 11) ? flags : ((dx * dx + dz * dz > 0.0004f) ? MC_ANIM_MOVING : 0);
                 strncpy(rp->platform, plat, sizeof(rp->platform) - 1);
                 rp->x = x; rp->y = y; rp->z = z;
                 rp->yaw = yaw; rp->pitch = pitch;
@@ -666,6 +679,7 @@ static void tile_uv(int tile, float *u0, float *v0, float *u1, float *v1) {
 }
 
 static int g_quad_count = 0;
+static int g_total_quads = 0;
 
 static void emit_tex_quad(
     float x0, float y0, float z0,
@@ -674,6 +688,7 @@ static void emit_tex_quad(
     float x3, float y3, float z3,
     int tile, float shade
 ) {
+    if (g_total_quads >= MAX_WORLD_QUADS) return;
     if (g_quad_count >= 480) {
         tiny3d_End();
         tiny3d_SetPolygon(TINY3D_QUADS);
@@ -688,6 +703,7 @@ static void emit_tex_quad(
     tiny3d_VertexPos(x2, y2, z2); tiny3d_VertexColor(c); tiny3d_VertexTexture(u1, v0);
     tiny3d_VertexPos(x3, y3, z3); tiny3d_VertexColor(c); tiny3d_VertexTexture(u0, v0);
     g_quad_count++;
+    g_total_quads++;
 }
 
 static void emit_solid_quad_white(
@@ -753,12 +769,16 @@ static void draw_char_box_rot(
 }
 
 static void draw_character_ps3(
-    float px, float py, float pz, float yaw, float pitch, float walk_phase,
+    float px, float py, float pz, float yaw, float pitch,
+    float walk_phase, float swing_amt, int held_item, int flags,
     float sr, float sg, float sb
 ) {
     float cosY = cosf(yaw), sinY = sinf(yaw);
-    float legSw = sinf(walk_phase) * 0.55f;
-    float armSw = -legSw * 0.9f;
+    int moving = (flags & MC_ANIM_MOVING) != 0;
+    int airborne = (flags & (MC_ANIM_AIRBORNE | MC_ANIM_FLYING)) != 0;
+    float legSw = airborne ? 0.35f : (moving ? sinf(walk_phase) * 0.58f : 0.0f);
+    float leftArmSw = airborne ? -0.45f : -legSw * 0.9f;
+    float rightArmSw = (airborne ? -0.35f : legSw * 0.9f) + swing_amt * 1.15f;
     float headP = pitch;
     if (headP > 0.75f) headP = 0.75f;
     if (headP < -0.75f) headP = -0.75f;
@@ -775,14 +795,20 @@ static void draw_character_ps3(
     draw_char_box_rot(px, py, pz, cosY, sinY, 1.0f, 0.0f, -0.06f, 0.72f, -0.14f, 0.06f, 0.80f, -0.12f, 0.96f, 0.78f, 0.24f);
 
     /* Left & Right Arms (jacket upper sleeve + skin forearm/hand) */
-    draw_char_box_rot(px, py, pz, cosY, sinY, 1.34f,  armSw, -0.39f, 1.06f, -0.09f, -0.23f, 1.36f, 0.09f, sr, sg, sb);
-    draw_char_box_rot(px, py, pz, cosY, sinY, 1.34f,  armSw, -0.39f, 0.76f, -0.09f, -0.23f, 1.06f, 0.09f, 0.95f, 0.78f, 0.62f);
-    draw_char_box_rot(px, py, pz, cosY, sinY, 1.34f, -armSw,  0.23f, 1.06f, -0.09f,  0.39f, 1.36f, 0.09f, sr, sg, sb);
-    draw_char_box_rot(px, py, pz, cosY, sinY, 1.34f, -armSw,  0.23f, 0.76f, -0.09f,  0.39f, 1.06f, 0.09f, 0.95f, 0.78f, 0.62f);
+    draw_char_box_rot(px, py, pz, cosY, sinY, 1.34f, leftArmSw,  -0.39f, 1.06f, -0.09f, -0.23f, 1.36f, 0.09f, sr, sg, sb);
+    draw_char_box_rot(px, py, pz, cosY, sinY, 1.34f, leftArmSw,  -0.39f, 0.76f, -0.09f, -0.23f, 1.06f, 0.09f, 0.95f, 0.78f, 0.62f);
+    draw_char_box_rot(px, py, pz, cosY, sinY, 1.34f, rightArmSw,  0.23f, 1.06f, -0.09f,  0.39f, 1.36f, 0.09f, sr, sg, sb);
+    draw_char_box_rot(px, py, pz, cosY, sinY, 1.34f, rightArmSw,  0.23f, 0.76f, -0.09f,  0.39f, 1.06f, 0.09f, 0.95f, 0.78f, 0.62f);
 
-    /* Mini Pickaxe held in right hand */
-    draw_char_box_rot(px, py, pz, cosY, sinY, 1.34f, -armSw,  0.29f, 0.74f, -0.38f, 0.33f, 0.78f, -0.05f, 0.56f, 0.36f, 0.16f);
-    draw_char_box_rot(px, py, pz, cosY, sinY, 1.34f, -armSw,  0.28f, 0.66f, -0.42f, 0.34f, 0.88f, -0.35f, 0.32f, 0.85f, 0.95f);
+    /* Held item in right hand: Pickaxe or Block cube */
+    if (held_item == ITEM_PICKAXE || held_item <= 0) {
+        draw_char_box_rot(px, py, pz, cosY, sinY, 1.34f, rightArmSw,  0.29f, 0.74f, -0.38f, 0.33f, 0.78f, -0.05f, 0.56f, 0.36f, 0.16f);
+        draw_char_box_rot(px, py, pz, cosY, sinY, 1.34f, rightArmSw,  0.28f, 0.66f, -0.42f, 0.34f, 0.88f, -0.35f, 0.32f, 0.85f, 0.95f);
+    } else {
+        float br, bg, bb;
+        block_color_rgb((uint8_t)held_item, 0, &br, &bg, &bb);
+        draw_char_box_rot(px, py, pz, cosY, sinY, 1.34f, rightArmSw,  0.22f, 0.68f, -0.26f, 0.40f, 0.86f, -0.08f, br, bg, bb);
+    }
 
     /* Head + 3D Hair Cap + Eyes & Mouth */
     draw_char_box_rot(px, py, pz, cosY, sinY, 1.38f, headP, -0.21f, 1.38f, -0.21f, 0.21f, 1.80f, 0.21f, 0.95f, 0.78f, 0.62f);
@@ -937,64 +963,73 @@ static void render_scene(void) {
                           TINY3D_TEX_FORMAT_A8R8G8B8, TEXTURE_NEAREST);
     }
 
-    int minX = (int)g_px - RENDER_DIST; if (minX < 0) minX = 0;
-    int maxX = (int)g_px + RENDER_DIST; if (maxX >= WORLD_SIZE_X) maxX = WORLD_SIZE_X - 1;
-    int minZ = (int)g_pz - RENDER_DIST; if (minZ < 0) minZ = 0;
-    int maxZ = (int)g_pz + RENDER_DIST; if (maxZ >= WORLD_SIZE_Z) maxZ = WORLD_SIZE_Z - 1;
-
     float fwdX = sinf(g_yaw);
     float fwdZ = -cosf(g_yaw);
     float rightX = cosf(g_yaw);
     float rightZ = sinf(g_yaw);
     float maxDist2 = (float)(RENDER_DIST * RENDER_DIST);
     float steepPitch = fabsf(g_pitch) > 0.55f ? 1.0f : 0.0f;
+    int pcx = (int)floorf(g_px);
+    int pcz = (int)floorf(g_pz);
 
     g_quad_count = 0;
+    g_total_quads = 0;
     tiny3d_SetPolygon(TINY3D_QUADS);
-    for (int z = minZ; z <= maxZ; z++) {
-        float dz = ((float)z + 0.5f) - g_pz;
-        for (int x = minX; x <= maxX; x++) {
-            float dx = ((float)x + 0.5f) - g_px;
-            float dist2 = dx * dx + dz * dz;
-            if (dist2 > maxDist2) continue;
+    for (int r = 0; r <= RENDER_DIST && g_total_quads < MAX_WORLD_QUADS; r++) {
+        int zStart = pcz - r, zEnd = pcz + r;
+        int xStart = pcx - r, xEnd = pcx + r;
+        for (int z = zStart; z <= zEnd && g_total_quads < MAX_WORLD_QUADS; z++) {
+            if (z < 0 || z >= WORLD_SIZE_Z) continue;
+            float dz = ((float)z + 0.5f) - g_pz;
+            int isBorderZ = (z == zStart || z == zEnd);
+            int xStep = isBorderZ ? 1 : (r > 0 ? 2 * r : 1);
+            for (int x = xStart; x <= xEnd && g_total_quads < MAX_WORLD_QUADS; x += xStep) {
+                if (x < 0 || x >= WORLD_SIZE_X) continue;
+                float dx = ((float)x + 0.5f) - g_px;
+                float dist2 = dx * dx + dz * dz;
+                if (dist2 > maxDist2) continue;
 
-            /* Never cull blocks within 4.5 blocks of the player (fixes looking straight down!) */
-            if (dist2 > 20.0f) {
-                float fwdDot = dx * fwdX + dz * fwdZ;
-                if (fwdDot < (steepPitch ? -4.0f : -1.2f)) continue;
-                float sideDot = fabsf(dx * rightX + dz * rightZ);
-                if (sideDot > fwdDot * (steepPitch ? 1.8f : 1.25f) + 3.5f) continue;
-            }
+                /* Never cull blocks within 4.5 blocks of the player (fixes looking straight down!) */
+                if (dist2 > 20.0f) {
+                    float fwdDot = dx * fwdX + dz * fwdZ;
+                    if (fwdDot < (steepPitch ? -4.0f : -1.0f)) continue;
+                    float sideDot = fabsf(dx * rightX + dz * rightZ);
+                    float cone = steepPitch ? 1.8f : (r > 42 ? 1.05f : 1.22f);
+                    if (sideDot > fwdDot * cone + 3.5f) continue;
+                }
 
-            for (int y = 0; y < WORLD_SIZE_Y; y++) {
-                uint8_t id = world_get(&g_world, x, y, z);
-                if (id == BLOCK_AIR) continue;
-                float fx = (float)x, fy = (float)y, fz = (float)z;
-                float topY = (id == BLOCK_WATER) ? fy + 0.88f : fy + 1.0f;
+                int yStart = (r > 44) ? (WORLD_SEA_LEVEL - 1) : 0;
+                for (int y = yStart; y < WORLD_SIZE_Y; y++) {
+                    uint8_t id = world_get(&g_world, x, y, z);
+                    if (id == BLOCK_AIR) continue;
+                    float fx = (float)x, fy = (float)y, fz = (float)z;
+                    float topY = (id == BLOCK_WATER) ? fy + 0.88f : fy + 1.0f;
 
-                if (!world_is_solid(world_get(&g_world, x, y + 1, z)) && world_get(&g_world, x, y + 1, z) != id) {
-                    emit_tex_quad(fx, topY, fz, fx + 1, topY, fz, fx + 1, topY, fz + 1, fx, topY, fz + 1,
-                                  tile_for_block_face(id, 0), 1.0f);
-                }
-                if (id != BLOCK_WATER && y > 0 && !world_is_solid(world_get(&g_world, x, y - 1, z))) {
-                    emit_tex_quad(fx, fy, fz + 1, fx + 1, fy, fz + 1, fx + 1, fy, fz, fx, fy, fz,
-                                  tile_for_block_face(id, 1), 0.55f);
-                }
-                if (!world_is_solid(world_get(&g_world, x, y, z + 1)) && world_get(&g_world, x, y, z + 1) != id) {
-                    emit_tex_quad(fx, fy, fz + 1, fx + 1, fy, fz + 1, fx + 1, topY, fz + 1, fx, topY, fz + 1,
-                                  tile_for_block_face(id, 2), 0.85f);
-                }
-                if (!world_is_solid(world_get(&g_world, x, y, z - 1)) && world_get(&g_world, x, y, z - 1) != id) {
-                    emit_tex_quad(fx + 1, fy, fz, fx, fy, fz, fx, topY, fz, fx + 1, topY, fz,
-                                  tile_for_block_face(id, 3), 0.85f);
-                }
-                if (!world_is_solid(world_get(&g_world, x + 1, y, z)) && world_get(&g_world, x + 1, y, z) != id) {
-                    emit_tex_quad(fx + 1, fy, fz + 1, fx + 1, fy, fz, fx + 1, topY, fz, fx + 1, topY, fz + 1,
-                                  tile_for_block_face(id, 4), 0.72f);
-                }
-                if (!world_is_solid(world_get(&g_world, x - 1, y, z)) && world_get(&g_world, x - 1, y, z) != id) {
-                    emit_tex_quad(fx, fy, fz, fx, fy, fz + 1, fx, topY, fz + 1, fx, topY, fz,
-                                  tile_for_block_face(id, 5), 0.72f);
+                    /* Per-face back-face culling doubles visible distance within Tiny3D's 4MB buffer */
+                    if (camY >= fy && !world_is_solid(world_get(&g_world, x, y + 1, z)) && world_get(&g_world, x, y + 1, z) != id) {
+                        emit_tex_quad(fx, topY, fz, fx + 1, topY, fz, fx + 1, topY, fz + 1, fx, topY, fz + 1,
+                                      tile_for_block_face(id, 0), 1.0f);
+                    }
+                    if (camY < fy && id != BLOCK_WATER && y > 0 && !world_is_solid(world_get(&g_world, x, y - 1, z))) {
+                        emit_tex_quad(fx, fy, fz + 1, fx + 1, fy, fz + 1, fx + 1, fy, fz, fx, fy, fz,
+                                      tile_for_block_face(id, 1), 0.55f);
+                    }
+                    if (camZ >= fz + 1.0f && !world_is_solid(world_get(&g_world, x, y, z + 1)) && world_get(&g_world, x, y, z + 1) != id) {
+                        emit_tex_quad(fx, fy, fz + 1, fx + 1, fy, fz + 1, fx + 1, topY, fz + 1, fx, topY, fz + 1,
+                                      tile_for_block_face(id, 2), 0.85f);
+                    }
+                    if (camZ <= fz && !world_is_solid(world_get(&g_world, x, y, z - 1)) && world_get(&g_world, x, y, z - 1) != id) {
+                        emit_tex_quad(fx + 1, fy, fz, fx, fy, fz, fx, topY, fz, fx + 1, topY, fz,
+                                      tile_for_block_face(id, 3), 0.85f);
+                    }
+                    if (camX >= fx + 1.0f && !world_is_solid(world_get(&g_world, x + 1, y, z)) && world_get(&g_world, x + 1, y, z) != id) {
+                        emit_tex_quad(fx + 1, fy, fz + 1, fx + 1, fy, fz, fx + 1, topY, fz, fx + 1, topY, fz + 1,
+                                      tile_for_block_face(id, 4), 0.72f);
+                    }
+                    if (camX <= fx && !world_is_solid(world_get(&g_world, x - 1, y, z)) && world_get(&g_world, x - 1, y, z) != id) {
+                        emit_tex_quad(fx, fy, fz, fx, fy, fz + 1, fx, topY, fz + 1, fx, topY, fz,
+                                      tile_for_block_face(id, 5), 0.72f);
+                    }
                 }
             }
         }
@@ -1009,7 +1044,10 @@ static void render_scene(void) {
     if (has_chars) {
         tiny3d_SetPolygon(TINY3D_QUADS);
         if (g_third_person) {
-            draw_character_ps3(g_px, g_py, g_pz, g_yaw, g_pitch, g_walk_bob * 9.0f, 0.14f, 0.42f, 0.96f);
+            float lsw = g_swing_timer > 0.0f ? sinf((1.0f - g_swing_timer / 0.22f) * PI_F) : 0.0f;
+            int lflags = (g_is_moving ? MC_ANIM_MOVING : 0) | (!g_on_ground ? MC_ANIM_AIRBORNE : 0) | (g_fly ? MC_ANIM_FLYING : 0);
+            draw_character_ps3(g_px, g_py, g_pz, g_yaw, g_pitch, g_walk_bob * 9.0f, lsw,
+                               g_hotbar_items[g_hotbar_idx], lflags, 0.14f, 0.42f, 0.96f);
         }
         for (int i = 0; i < MC_MAX_PLAYERS; i++) {
             if (!g_remotes[i].active) continue;
@@ -1017,7 +1055,10 @@ static void render_scene(void) {
             if (strcmp(g_remotes[i].platform, "WEB") == 0) { sr = 0.95f; sg = 0.50f; sb = 0.14f; }
             else if (strcmp(g_remotes[i].platform, "PS3") == 0) { sr = 0.14f; sg = 0.42f; sb = 0.96f; }
             draw_character_ps3(g_remotes[i].x, g_remotes[i].y, g_remotes[i].z,
-                               g_remotes[i].yaw, g_remotes[i].pitch, g_remote_walk[i], sr, sg, sb);
+                               g_remotes[i].yaw, g_remotes[i].pitch,
+                               g_remotes[i].walk_phase, g_remotes[i].swing,
+                               g_remotes[i].held_item, g_remotes[i].flags,
+                               sr, sg, sb);
         }
         tiny3d_End();
     }
@@ -1385,11 +1426,16 @@ int main(void) {
                     float speed = g_fly ? 9.5f : 5.0f;
                     float nx = g_px + (sinf(g_yaw) * fwd + cosf(g_yaw) * str) * speed * dt;
                     float nz = g_pz + (-cosf(g_yaw) * fwd + sinf(g_yaw) * str) * speed * dt;
+                    if (nx < 1.0f) nx = 1.0f;
+                    if (nx > (float)WORLD_SIZE_X - 1.0f) nx = (float)WORLD_SIZE_X - 1.0f;
+                    if (nz < 1.0f) nz = 1.0f;
+                    if (nz > (float)WORLD_SIZE_Z - 1.0f) nz = (float)WORLD_SIZE_Z - 1.0f;
 
                     if (!player_collides(nx, g_py, g_pz)) g_px = nx;
                     if (!player_collides(g_px, g_py, nz)) g_pz = nz;
 
-                    if ((fabsf(fwd) > 0.1f || fabsf(str) > 0.1f) && g_on_ground && !g_fly) {
+                    g_is_moving = (fabsf(fwd) > 0.1f || fabsf(str) > 0.1f);
+                    if (g_is_moving && g_on_ground && !g_fly) {
                         g_walk_bob += dt;
                     }
 
@@ -1501,8 +1547,12 @@ int main(void) {
             }
         }
         if ((frame++ % 3) == 0 && g_join_sent) {
-            char msg[128];
-            snprintf(msg, sizeof(msg), "MOVE %.2f %.2f %.2f %.3f %.3f\n", g_px, g_py, g_pz, g_yaw, g_pitch);
+            float sw = g_swing_timer > 0.0f ? sinf((1.0f - g_swing_timer / 0.22f) * PI_F) : 0.0f;
+            int aflags = (g_is_moving ? MC_ANIM_MOVING : 0) | (!g_on_ground ? MC_ANIM_AIRBORNE : 0) | (g_fly ? MC_ANIM_FLYING : 0);
+            char msg[160];
+            snprintf(msg, sizeof(msg), "MOVE %.2f %.2f %.2f %.3f %.3f %.2f %.2f %d %d\n",
+                     g_px, g_py, g_pz, g_yaw, g_pitch, g_walk_bob * 9.0f, sw,
+                     (int)g_hotbar_items[g_hotbar_idx], aflags);
             net_send_line(msg);
         }
 

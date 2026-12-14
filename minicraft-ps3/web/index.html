@@ -894,7 +894,11 @@
       rightArm.position.y = -0.30;
       const heldPick = makeMiniPickaxe();
       heldPick.position.set(0.02, -0.54, -0.10);
-      rightArmPivot.add(rightArm, heldPick);
+      const heldBlockMat = new THREE.MeshBasicMaterial({ color: 0xcca163, vertexColors: true });
+      const heldBlock = new THREE.Mesh(makeShadedBoxGeo(0.20, 0.20, 0.20), heldBlockMat);
+      heldBlock.position.set(0.02, -0.56, -0.14);
+      heldBlock.visible = false;
+      rightArmPivot.add(rightArm, heldPick, heldBlock);
       root.add(rightArmPivot);
 
       // Legs (pivoted at hips)
@@ -917,18 +921,43 @@
       }
 
       scene.add(root);
-      return { root, headPivot, leftArmPivot, rightArmPivot, leftLegPivot, rightLegPivot, walkPhase: 0, walkBlend: 0 };
+      return {
+        root, headPivot, leftArmPivot, rightArmPivot, leftLegPivot, rightLegPivot,
+        heldPick, heldBlock, heldBlockMat, lastHeld: ITEM_PICKAXE,
+        walkPhase: 0, walkBlend: 0, swingSmooth: 0,
+      };
     }
 
-    function animateCharacter(ch, dt, moving, pitchVal, swingAmt = 0) {
-      ch.walkBlend += ((moving ? 1 : 0) - ch.walkBlend) * Math.min(1, dt * 10);
-      if (moving) ch.walkPhase += dt * 9.5;
+    function setCharacterHeldItem(ch, heldId) {
+      if (ch.lastHeld === heldId) return;
+      ch.lastHeld = heldId;
+      if (heldId === ITEM_PICKAXE || !heldId) {
+        ch.heldPick.visible = true;
+        ch.heldBlock.visible = false;
+      } else {
+        ch.heldPick.visible = false;
+        ch.heldBlock.visible = true;
+        const info = BLOCK_BY_ID[heldId];
+        ch.heldBlockMat.color.setHex(info ? info.color : 0xcca163);
+      }
+    }
+
+    function animateCharacter(ch, dt, moving, pitchVal, swingAmt = 0, airborne = false, syncedPhase = null) {
+      ch.walkBlend += ((moving && !airborne ? 1 : 0) - ch.walkBlend) * Math.min(1, dt * 10);
+      if (syncedPhase !== null && Number.isFinite(syncedPhase)) {
+        ch.walkPhase += (syncedPhase - ch.walkPhase) * Math.min(1, dt * 14);
+      } else if (moving) {
+        ch.walkPhase += dt * 9.5;
+      }
+      ch.swingSmooth += (swingAmt - ch.swingSmooth) * Math.min(1, dt * 22);
       const sw = Math.sin(ch.walkPhase) * ch.walkBlend;
       const idle = Math.sin(performance.now() * 0.0022) * 0.04;
-      ch.leftLegPivot.rotation.x = sw * 0.65;
-      ch.rightLegPivot.rotation.x = -sw * 0.65;
-      ch.leftArmPivot.rotation.x = -sw * 0.58 + idle;
-      ch.rightArmPivot.rotation.x = sw * 0.58 - idle - swingAmt * 1.1;
+      const airLeg = airborne ? 0.35 : 0;
+      const airArm = airborne ? -0.45 : 0;
+      ch.leftLegPivot.rotation.x = airborne ? airLeg : sw * 0.65;
+      ch.rightLegPivot.rotation.x = airborne ? -airLeg * 0.6 : -sw * 0.65;
+      ch.leftArmPivot.rotation.x = (airborne ? airArm : -sw * 0.58) + idle;
+      ch.rightArmPivot.rotation.x = (airborne ? airArm * 0.7 : sw * 0.58) - idle - ch.swingSmooth * 1.25;
       ch.leftArmPivot.rotation.z = -0.05 - Math.abs(idle) * 0.5;
       ch.rightArmPivot.rotation.z = 0.05 + Math.abs(idle) * 0.5;
       ch.headPivot.rotation.x = Math.max(-0.9, Math.min(0.9, pitchVal));
@@ -938,17 +967,21 @@
     localChar.root.visible = false;
     let thirdPerson = false;
 
-    function upsertRemote(id, platform, x, y, z, yawVal = 0, pitchVal = 0) {
+    function upsertRemote(id, platform, x, y, z, yawVal = 0, pitchVal = 0, walkVal = 0, swingVal = 0, heldVal = ITEM_PICKAXE, flagsVal = 0) {
       let entry = remotes.get(id);
       if (!entry) {
         const ch = createCharacter(platform, `[${platform}] P${id}`);
         ch.root.position.set(x, y, z);
         ch.root.rotation.y = -yawVal;
-        entry = { ch, tx: x, ty: y, tz: z, tyaw: yawVal, tpitch: pitchVal };
+        setCharacterHeldItem(ch, heldVal);
+        entry = { ch, tx: x, ty: y, tz: z, tyaw: yawVal, tpitch: pitchVal, twalk: walkVal, tswing: swingVal, theld: heldVal, tflags: flagsVal };
         remotes.set(id, entry);
       } else {
         entry.tx = x; entry.ty = y; entry.tz = z;
         entry.tyaw = yawVal; entry.tpitch = pitchVal;
+        entry.twalk = walkVal; entry.tswing = swingVal;
+        entry.theld = heldVal; entry.tflags = flagsVal;
+        setCharacterHeldItem(entry.ch, heldVal);
       }
     }
 
@@ -1026,7 +1059,14 @@
           if (p[0] === 'WELCOME') {
             px = parseFloat(p[2]); pz = parseFloat(p[4]); py = findSpawnY(Math.floor(px), Math.floor(pz));
           } else if (p[0] === 'PLAYER') {
-            upsertRemote(Number(p[1]), p[2], parseFloat(p[3]), parseFloat(p[4]), parseFloat(p[5]), parseFloat(p[6] || '0'), parseFloat(p[7] || '0'));
+            upsertRemote(
+              Number(p[1]), p[2],
+              parseFloat(p[3]), parseFloat(p[4]), parseFloat(p[5]),
+              parseFloat(p[6] || '0'), parseFloat(p[7] || '0'),
+              parseFloat(p[8] || '0'), parseFloat(p[9] || '0'),
+              p[10] !== undefined ? parseInt(p[10], 10) : ITEM_PICKAXE,
+              p[11] !== undefined ? parseInt(p[11], 10) : 0
+            );
           } else if (p[0] === 'LEAVE') {
             const entry = remotes.get(Number(p[1]));
             if (entry) { scene.remove(entry.ch.root); remotes.delete(Number(p[1])); }
@@ -1362,19 +1402,20 @@
         p.mesh.scale.setScalar(Math.max(0.05, 1 - p.life / p.maxLife));
       }
 
-      // Animate remote characters smoothly
+      // Animate remote characters smoothly using server-synced animations
       for (const entry of remotes.values()) {
         const ch = entry.ch;
         const dx = entry.tx - ch.root.position.x;
         const dy = entry.ty - ch.root.position.y;
         const dz = entry.tz - ch.root.position.z;
-        const moved = Math.hypot(dx, dz) > 0.015;
+        const moved = ((entry.tflags & 1) !== 0) || Math.hypot(dx, dz) > 0.015;
+        const airborne = (entry.tflags & 6) !== 0;
         const k = Math.min(1, dt * 14);
         ch.root.position.x += dx * k;
         ch.root.position.y += dy * k;
         ch.root.position.z += dz * k;
         ch.root.rotation.y = -entry.tyaw;
-        animateCharacter(ch, dt, moved, entry.tpitch, 0);
+        animateCharacter(ch, dt, moved, entry.tpitch, entry.tswing || 0, airborne, entry.twalk);
       }
 
       // Hand bob + pickaxe swing animation
@@ -1387,10 +1428,13 @@
       );
       handRoot.rotation.set(-0.15 - sw * 0.95, 0, -0.15 + sw * 0.45);
 
-      const isMovingLocal = !chatOpen && !invOpen && (keys.KeyW || keys.KeyS || keys.KeyA || keys.KeyD);
+      const isMovingLocal = !chatOpen && !invOpen && !!(keys.KeyW || keys.KeyS || keys.KeyA || keys.KeyD);
+      const localAirborne = !onGround || fly;
+      const localHeld = hotbarItems[selectedSlot];
+      setCharacterHeldItem(localChar, localHeld);
       localChar.root.position.set(px, py, pz);
       localChar.root.rotation.y = -yaw;
-      animateCharacter(localChar, dt, isMovingLocal && onGround && !fly, pitch, sw);
+      animateCharacter(localChar, dt, isMovingLocal, pitch, sw, localAirborne, null);
 
       if (thirdPerson) {
         const dist = 3.2;
@@ -1415,7 +1459,8 @@
       netTimer += dt;
       if (netTimer >= 0.05) {
         netTimer = 0;
-        sendLine(`MOVE ${px.toFixed(2)} ${py.toFixed(2)} ${pz.toFixed(2)} ${yaw.toFixed(3)} ${pitch.toFixed(3)}`);
+        const aflags = (isMovingLocal ? 1 : 0) | (!onGround ? 2 : 0) | (fly ? 4 : 0);
+        sendLine(`MOVE ${px.toFixed(2)} ${py.toFixed(2)} ${pz.toFixed(2)} ${yaw.toFixed(3)} ${pitch.toFixed(3)} ${localChar.walkPhase.toFixed(2)} ${sw.toFixed(2)} ${localHeld} ${aflags}`);
       }
       renderer.render(scene, camera);
       requestAnimationFrame(loop);
